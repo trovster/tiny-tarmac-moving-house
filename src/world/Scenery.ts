@@ -160,8 +160,8 @@ export class Scenery {
       this.root.add(group); this.cleared.set(q, group)
     }
   }
-  /** Takes away a works sign that has been paid for. */
-  clear(q: Squeeze) { const g = this.cleared.get(q); if (g) { g.removeFromParent(); dispose(g); this.cleared.delete(q) } }
+  /** Takes away any squeeze that is no longer in the county: a works sign that has been paid for. */
+  clear(left: readonly Squeeze[]) { for (const [q, g] of this.cleared) if (!left.includes(q)) { g.removeFromParent(); dispose(g); this.cleared.delete(q) } }
   /** Out to sea: boats, a lighthouse and bollards along the wet quay. */
   private coast(kit: Town) {
     const { solid, rand } = kit

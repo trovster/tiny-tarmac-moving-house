@@ -295,7 +295,7 @@ export class Game {
         this.puffs.burst(x, 1, z, e.bill === 'lamp' ? [0x8f949c, 0xffe3a6] : e.bill === 'gnome' ? [RED, 0x3f7fc1, WHITE] : e.bill === 'bin' ? [0x37a058, 0x3d4a44, WHITE] : e.bill === 'cactus' ? [0x3f8f4e, 0x74b98a] : [0xf07a22, WHITE], e.bill === 'cone' ? 6 : 16, 0.22, 6)
         sound(e.bill === 'lamp' ? 'felled' : 'knock'); feel(FEEL.bump); shake(e.bill === 'cone' ? 0.15 : 0.5)
         say(billed(e.bill!), true); break
-      case 'fee': for (const q of this.scenerySigns) if (!s.world.squeezes.includes(q)) this.scenery!.clear(q); sound('tap'); this.puffs.burst(x, 1, z, [YELLOW, INK], 14, 0.3, 5); say('Sign moved. The council thanks you for £30'); break
+      case 'fee': this.scenery!.clear(s.world.squeezes); sound('tap'); this.puffs.burst(x, 1, z, [YELLOW, INK], 14, 0.3, 5); say('Sign moved. The council thanks you for £30'); break
       case 'fold': sound('tap'); say('Folded flat. Nicely done'); break
       case 'job': this.later(3.5); break
       case 'bump': sound('bump', e.power, near); if (e.power! > 2) { feel(FEEL.bump); shake(e.power! * 0.09) } break
@@ -304,8 +304,6 @@ export class Game {
       case 'fail': say(s.failed, true); sound('fail'); this.ending = 2.8; break
     }
   }
-  private scenerySigns: Shift['world']['squeezes'] = []
-
   private frame() {
     const now = performance.now(), raw = (now - this.last) / 1000, dt = Math.min(0.1, raw)
     this.last = now
@@ -317,7 +315,6 @@ export class Game {
     if (this.input.consume('move') && this.mode === 'playing') this.run.moveSign()
     if (this.input.consume('reset') && this.mode === 'playing') { this.run.recover(); this.view.update(this.run.vehicle, this.run.vehicle.position, 0, 0, true) }
     const s = this.run, v = s.vehicle
-    this.scenerySigns = s.world.squeezes
     this.time += dt; this.accumulator += dt
     while (this.accumulator >= STEP) {
       this.input.update(STEP, v.yaw)
