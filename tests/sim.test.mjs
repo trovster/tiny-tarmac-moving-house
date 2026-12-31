@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { modules } from './harness.mjs'
 
-const { server, result: [C, W, S, { Bot }, L, Tow, H, Store] } = await modules(['world/County', 'world/World', 'game/Shift', 'game/Bot', 'game/Loads', 'game/Tow', 'game/House', 'game/Storage'])
+const { server, result: [C, W, S, { Bot }, L, Tow, H, Store, { Traffic }] } = await modules(['world/County', 'world/World', 'game/Shift', 'game/Bot', 'game/Loads', 'game/Tow', 'game/House', 'game/Storage', 'world/Traffic'])
 after(() => server.close())
 const DT = 1 / 120, idle = { steer: 0, throttle: 0, brake: 0, handbrake: 0 }
 const sofa = { kind: 'sofa', from: 9, to: 22 }, piano = { kind: 'piano', from: 9, to: 22 }
@@ -128,4 +128,13 @@ test('storage: the best time and every star earned are kept, under this game’s
   assert(record); assert.equal(best.time, 90); assert.deepEqual(best.stars, [true, true, true])
   assert([...kept.keys()].every(k => k.startsWith('tt-moving-house:')))
   delete globalThis.localStorage
+})
+
+test('traffic: a car met nose to nose backs off, however long the truck stands there', () => {
+  const traffic = new Traffic(1, 240, 120), [car] = traffic.movers
+  const facing = car.path.at(car.s + 12), truck = { position: { x: facing.x, z: facing.z }, yaw: car.yaw + Math.PI, speed: 0 }
+  const gap = () => Math.hypot(car.x - facing.x, car.z - facing.z)
+  let nearest = Infinity, after = 0
+  for (let t = 0; t < 14 * 120; t++) { traffic.step(1 / 120, truck); if (gap() < nearest) { nearest = gap(); after = 0 } after = Math.max(after, gap()) }
+  assert(nearest < 10, 'it came up to the truck'); assert(after > nearest + 8, 'and went back')
 })

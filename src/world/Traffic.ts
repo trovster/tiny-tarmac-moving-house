@@ -78,6 +78,8 @@ export class Mover {
   /** Seconds spent standing still behind something. */
   blocked = 0
   honk = 0
+  /** Seconds left of backing off, to let the truck through somewhere too narrow for both. */
+  yielding = 0
   /** Told to wait. */
   hold = false
   wall: Wall
@@ -159,7 +161,10 @@ export class Traffic {
       const a = m.path.at(m.s + 2), b = m.path.at(m.s + 5), c = m.path.at(m.s + 9)
       const bend = Math.abs(Math.sin(Math.atan2(b.x - a.x, b.z - a.z) - Math.atan2(c.x - b.x, c.z - b.z)))
       const want = m.hold ? 0 : Math.min(bend > 0.2 ? 4 : m.size.cruise, gap === Infinity ? 99 : Math.sqrt(10 * Math.max(0, gap - 2.5)))
-      const back = wary < 19 && !this.movers.some(o => o !== m && toSegment(m.path.at(m.s - front - 2), o.wall) < 2.2)
+      // Nose to nose with the truck: somebody has to go back, and it is never the one with the sofa.
+      if (truckAhead && m.blocked > 4 && fx * Math.sin(m.yaw) + fz * Math.cos(m.yaw) < 0) m.yielding = 6
+      m.yielding -= dt
+      const back = (wary < 19 || m.yielding > 0) && !this.movers.some(o => o !== m && toSegment(m.path.at(m.s - front - 2), o.wall) < 2.2)
       m.v = back ? Math.max(-4.5, m.v - (m.v > 0 ? 12 : 4) * dt) : Math.max(0, m.v + clamp((wary < 32 ? 0 : want) - m.v, -9 * dt, 3 * dt))
       if (wary < 32 && m.honk <= 0) { m.honk = 3.5; this.honks.push(m) }
       if (Math.abs(m.v) < 0.1 && (want < 0.5 || wary < 32) && !m.hold) m.blocked += dt; else if (m.v > 0.5) m.blocked = 0

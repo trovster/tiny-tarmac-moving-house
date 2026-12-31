@@ -162,7 +162,7 @@ export class UI {
       ...shift.lost ? [['Went over the side', shift.lost]] : [],
       ...shift.repairs ? [['Repairs to the load', pounds(shift.repairs)]] : [],
       ...broken.length ? [['Off the house', `${broken.length} · ${pounds(broken.reduce((s, p) => s + PARTS[p].cost, 0))}`]] : [],
-      ...(Object.keys(BILLS) as Bill[]).filter(b => shift.hits[b]).map(b => [BILLS[b].why, `${shift.hits[b]} hit · ${pounds(shift.hits[b] * BILLS[b].cost)}`]),
+      ...(Object.keys(BILLS) as Bill[]).filter(b => shift.hits[b]).map(b => [BILLS[b].why, `${shift.hits[b]} hit${shift.hits[b] > 1 ? 's' : ''} · ${pounds(shift.hits[b] * BILLS[b].cost)}`]),
       ...shift.fees ? [['Signs moved', pounds(shift.fees)]] : [],
       ['The bill', pounds(shift.owed + shift.fees)],
     ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')

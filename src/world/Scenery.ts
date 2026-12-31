@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, CanvasTexture, Color, Group, Mesh, Mes
 import type { InstancedMesh, Material, Object3D } from 'three'
 import { moored, trawler } from './Boats'
 import { TrafficModel } from './Vehicles'
-import { ADDRESSES, at, COLS, DIRS, numbersOn, DEPOT, ROWS, STREETS, TILE } from './County'
+import { ADDRESSES, at, COLS, DIRS, numbersOn, DEPOT, ROWS, SQUEEZES, STREETS, TILE } from './County'
 import type { Address, Squeeze } from './County'
 import type { Mood } from './Light'
 import { Batch, flat, Grid, seeded, shade, snow, snowy } from './Shapes'
@@ -187,6 +187,7 @@ export class Scenery {
       const numbers = numbersOn(s.name), text = numbers ? `${s.name.toUpperCase()}  ${numbers.replace(' to ', '–')}` : s.name.toUpperCase()
       for (const i of spots) {
         const m = lettering(text, '#f1e9d6', Math.min(14, text.length * 0.62))
+        if (SQUEEZES.some(q => Math.abs(q.col - (along ? i : s.col!)) + Math.abs(q.row - (along ? s.row! : i)) < 2)) continue // the width is painted there
         const x = along ? i : s.col!, z = along ? s.row! : i, lane = at(x, z) === '.' ? 1.9 : 0 // beside the line down the middle, where there is one
         m.position.set(x * TILE + (along ? 0 : lane), 0.04, z * TILE + (along ? lane : 0)); if (!along) m.rotation.y = Math.PI / 2
         this.signs.push(m.material); this.root.add(m)
