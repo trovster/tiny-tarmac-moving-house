@@ -259,7 +259,7 @@ export class Game {
   private finish() {
     const s = this.run, { def, time } = s, ok = !s.failed
     const stars = [ok, ok && time <= def.par, ok && s.unbroken]
-    const saved = ok ? saveBest(def.id, time, stars, s.owed + s.fees) : { best: loadBest(def.id), record: false }
+    const saved = ok ? saveBest(def.id, time, stars) : { best: loadBest(def.id), record: false }
     this.mode = 'results'
     this.ui.results(this.index, s, stars, saved.best, saved.record, i => this.sound?.play('star', i))
     this.input.clear(); this.haptics.stop()

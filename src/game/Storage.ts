@@ -1,6 +1,6 @@
 const NS = 'tt-moving-house'
 
-export interface Best { time: number; stars: boolean[]; tips: number }
+export interface Best { time: number; stars: boolean[] }
 export type Steering = 'buttons' | 'stick'
 
 function read<T>(key: string, fallback: T, valid: (v: T) => boolean): T {
@@ -14,9 +14,9 @@ function write(key: string, value: unknown) {
 }
 
 export const loadBest = (id: string) => read<Best | null>(`best:${id}`, null, v => v === null || Number.isFinite(v?.time) && Array.isArray(v.stars) && v.stars.length === 3)
-/** Records a finished shift: the fastest time, the most tips, and every star ever earned. Returns the new best, and whether the time was a record. */
-export function saveBest(id: string, time: number, stars: boolean[], tips: number) {
-  const old = loadBest(id), best = { time: Math.min(old?.time ?? Infinity, time), stars: stars.map((s, i) => s || !!old?.stars[i]), tips: Math.max(old?.tips ?? 0, tips) }
+/** Records a finished shift: the fastest time and every star ever earned. Returns the new best, and whether the time was a record. */
+export function saveBest(id: string, time: number, stars: boolean[]) {
+  const old = loadBest(id), best = { time: Math.min(old?.time ?? Infinity, time), stars: stars.map((s, i) => s || !!old?.stars[i]) }
   write(`best:${id}`, best)
   return { best, record: !!old && time < old.time }
 }
