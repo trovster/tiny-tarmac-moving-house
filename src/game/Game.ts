@@ -252,7 +252,7 @@ export class Game {
   /** Says what the job is. */
   private brief() {
     const job = this.run.now
-    this.ui.toast(job.kind === 'house' ? `${job.name} is moving. All of it. Find a way it fits` : `A ${job.kind} at No. ${job.from}, for No. ${job.to}`)
+    this.ui.toast(job.kind === 'house' ? `${job.name![0].toUpperCase()}${job.name!.slice(1)} is moving. All of it. Find a way it fits` : `A ${job.kind} at No. ${job.from}, for No. ${job.to}`)
   }
   /** Gives the last thing that was said time to be read before the next job. */
   private later(seconds: number) { const s = this.run, job = s.job; setTimeout(() => { if (this.run === s && s.job === job && this.mode === 'playing' && !s.done) this.brief() }, seconds * 1000) }
