@@ -3,7 +3,7 @@ import type { Squeeze } from '../world/County'
 import { angle, apart } from '../world/Ground'
 import { seeded } from '../world/Shapes'
 import { Traffic } from '../world/Traffic'
-import { centre, exits, headingOf, open, tileAt, walled, World } from '../world/World'
+import { centre, exits, FITS, headingOf, open, tileAt, walled, World } from '../world/World'
 import type { Point, Thing, Tile } from '../world/World'
 import { partAt, PARTS, SHED } from './House'
 import type { Part } from './House'
@@ -39,8 +39,6 @@ export const BAY = 5 // metres from the middle of the road in front of a door
 export const RING = 3.2 // metres from where the truck stands to hitch up
 /** How near to its plot a house must be set down (m), and how nearly straight (rad). */
 export const NEAR = 1.2, STRAIGHT = 8 * Math.PI / 180
-/** The narrowest way the house will go through without touching (m), and what the map calls a squeeze. */
-export const FITS = WIDTH + 0.15, ROOMY = 7.2
 export const FEE = 30
 const BUMP = 0.6 // m/s: a touch gentler than this does the house no harm
 export const BILLS = {
@@ -98,7 +96,6 @@ export class Shift {
   repairs = 0
   fees = 0
   readonly hits: Record<Bill, number> = { cone: 0, gnome: 0, bin: 0, bollard: 0, cactus: 0, car: 0, lamp: 0 }
-  private wait = 0
   private settle = 0
   private grace = 0
   private sore = 0
@@ -166,7 +163,8 @@ export class Shift {
   guide(length = 2.5, count = 8) {
     const v = this.vehicle, yaw = v.yaw, s = Math.sin(yaw), c = Math.cos(yaw), out: { x: number; z: number; yaw: number; side: number; blocked: boolean }[] = []
     const obstacles = this.world.obstaclesNear(v.position.x + s * 14, v.position.z + c * 14, 16)
-    for (let i = 0; i < count; i++) for (const side of [-1, 1]) {
+    // The lines end where the first thing is in the way: what is beyond it is no help.
+    for (let i = 0; i < count && !out.some(g => g.blocked); i++) for (const side of [-1, 1]) {
       const d = 6 + i * length, off = side * (WIDTH / 2 - 0.1)
       const p = { x: v.position.x + s * d + c * off, z: v.position.z + c * d - s * off, yaw }
       out.push({ ...p, side, blocked: obstacles.some(o => !!overlap(p, 0.2, length * 0.8, o)) })
@@ -197,6 +195,7 @@ export class Shift {
     if (this.kind === 'house' && !this.carrying && !this.done) standing.push(this.house!)
     const parked: Obstacle[] = standing.map(p => ({ x: p.x, z: p.z, w: WIDTH, l: LENGTH, yaw: p.yaw, tag: 'house' }))
     world.movers = [...traffic.movers.map(m => m.wall), ...parked.flatMap(walled)]
+    v.setLoad(!this.carrying ? 0 : this.kind === 'house' ? 1 : this.kind === 'piano' ? 0.6 : 0.3)
     const before = { x: v.velocity.x, z: v.velocity.z }
     v.step(dt, input, world)
     let towed: ReturnType<Trailer['tow']> = []

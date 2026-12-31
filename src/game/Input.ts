@@ -1,11 +1,11 @@
 import { clamp } from '../world/Ground'
 import type { DriveInput } from './Vehicle'
 
-export type Control = 'left' | 'right' | 'throttle' | 'brake' | 'handbrake' | 'horn' | 'reset' | 'pause' | 'mute' | 'lights' | 'map'
+export type Control = 'left' | 'right' | 'throttle' | 'brake' | 'handbrake' | 'horn' | 'reset' | 'pause' | 'mute' | 'lights' | 'map' | 'move'
 const KEYS: Record<string, Control> = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   ArrowUp: 'throttle', KeyW: 'throttle', ArrowDown: 'brake', KeyS: 'brake',
-  Space: 'handbrake', KeyH: 'horn', KeyR: 'reset', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyL: 'lights', KeyN: 'map', Tab: 'map',
+  Space: 'handbrake', KeyH: 'horn', KeyR: 'reset', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyL: 'lights', KeyN: 'map', Tab: 'map', KeyE: 'move',
 }
 
 /**
@@ -91,7 +91,7 @@ export class Input implements DriveInput {
       const d = stickDrive(this.stick.x, this.stick.z, yaw, this.back)
       this.back = d.back; this.throttle = d.throttle; this.brake = d.brake; target = d.steer; eager = 1.6
     } else {
-      // Pedals go down, rather than stamp: a touch of the brake is a gentle one, which the toppings like.
+      // Pedals go down, rather than stamp: a touch of the brake is a gentle one, which the piano likes.
       const pedal = (now: number, held: boolean, from: number, rate: number) => held ? Math.min(1, Math.max(from, now + rate * dt)) : 0
       this.throttle = pedal(this.throttle, this.isHeld('throttle'), 0.35, 1.2); this.brake = pedal(this.brake, this.isHeld('brake'), 0.16, 0.7)
       target = (this.isHeld('right') ? 1 : 0) - (this.isHeld('left') ? 1 : 0)

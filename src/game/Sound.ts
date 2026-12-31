@@ -3,7 +3,7 @@ import type { Vehicle } from './Vehicle'
 const MASTER = 0.75, IDLE = 31 // engine note at rest (Hz)
 type Wave = OscillatorType
 
-/** Everything is synthesised: a rattly diesel, tyres, a creaking pile of boxes, horns and one-shot effects. Never changes the game. */
+/** Everything is synthesised: a rattly diesel, tyres, a creaking load, a piano, horns and one-shot effects. Never changes the game. */
 export class Sound {
   private ctx: AudioContext
   private master: GainNode
@@ -73,7 +73,7 @@ export class Sound {
     for (const o of this.voices) set(o.osc.frequency, note * o.scale)
     set(this.rattle.frequency, note / 2); set(this.engineFilter.frequency, 260 + note * 4 + throttle * 380, 0.1); set(this.engineGain.gain, 0.1 + throttle * 0.07 + speed * 0.03, 0.1)
     set(this.road.gain, speed * 0.05); set(this.squeal.gain, v.skid * 0.11, 0.05); set(this.screech.gain, v.skid * 0.05, 0.05)
-    const rock = Math.abs(v.angularVelocity.dot(v.forward)) * (0.35 + v.boxes * 0.05) + Math.max(0, sway - 0.3) * 0.8 // how much the body and the boxes are moving
+    const rock = Math.abs(v.angularVelocity.dot(v.forward)) * (0.35 + v.load.mass * 0.00002) + Math.max(0, sway - 0.3) * 0.8 // how much the body and the boxes are moving
     set(this.creak.gain, Math.min(0.16, Math.max(0, rock - 0.12) * 0.32), 0.05); set(this.creakOsc.frequency, 45 + rock * 55 + Math.abs(v.lean) * 90)
     set(this.horn.gain, horn ? 0.11 : 0, 0.015)
     if (v.reversing && v.speed > 0.3 && t > this.beep) { this.beep = t + 0.85; this.tone('square', 1080, 1080, 0.36, 0.028) }
@@ -89,6 +89,17 @@ export class Sound {
     s.buffer = this.noise; f.type = type; f.frequency.value = frequency
     g.gain.setValueAtTime(level, t); g.gain.exponentialRampToValueAtTime(0.0005, t + length)
     s.connect(f).connect(g).connect(this.master); s.start(t, Math.random()); s.stop(t + length)
+  }
+  /** One key of the piano, struck: a few partials, ringing off. `power`: how hard it was hit (m/s). */
+  note(frequency: number, power: number) {
+    const t = this.ctx.currentTime, loud = Math.min(0.24, 0.07 + power * 0.045)
+    for (const [times, level, length] of [[1, 1, 1.6], [2.004, 0.42, 1], [3.01, 0.2, 0.6], [4.02, 0.08, 0.35]]) {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain()
+      o.type = times === 1 ? 'triangle' : 'sine'; o.frequency.value = frequency * times
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(loud * level, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0004, t + length)
+      o.connect(g).connect(this.master); o.start(t); o.stop(t + length + 0.02)
+    }
+    this.crunch(2400, 0.04, loud * 0.5, 0, 'highpass') // the hammer
   }
   /** near: 0 (far away) to 1. */
   play(name: 'load' | 'happy' | 'glum' | 'done' | 'fail' | 'bump' | 'honk' | 'felled' | 'knock' | 'land' | 'star' | 'tap' | 'warn' | 'wrong' | 'wobble', power = 1, near = 1) {

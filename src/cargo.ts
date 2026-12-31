@@ -1,33 +1,62 @@
+import { LENGTH, WIDTH } from './game/Tow'
+import type { Part } from './game/House'
+import { shade } from './world/Shapes'
 import type { Batch, Place } from './world/Shapes'
 
 const STEEL = 0x8f949c, DARK = 0x26272d, YELLOW = 0xffbe3d, WALL = 0xf0e4cc, SLATE = 0x4f7f9c, RIDGE = 0x3d6680, WHITE = 0xfaf5ea, GLASS = 0xffcf6b, WOOD = 0x7a4b2c
-/** The house: how wide it is across the road, how long, how high its walls are, and how far up the trailer carries it (m). A lane is 3.5. */
-export const HOUSE = { w: 6.2, l: 8.4, h: 2.9, up: 1.25 }
+/** How far up the trailer carries a house (m). Its size across and end to end is game/Tow.ts's. */
+export const UP = 1.25
 
-/** A low-loader's deck, `l` long, with four pairs of wheels and a bar to the truck. The hitch is towards +z. */
-export function trailer(b: Batch, l = HOUSE.l + 1.4) {
-  b.box(DARK, 2.6, 0.34, l, { y: 0.78 }).box(STEEL, 3.1, 0.14, l, { y: 1.1 }).box(DARK, 0.3, 0.24, 3, { y: 0.7, z: l / 2 + 1.3 })
-  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) b.cylinder(DARK, 0.5, 0.42, { x: s * 1.35 - 0.21, y: 0.5, z: -l / 2 + 1.1 + i * 1.15, rz: -Math.PI / 2 }, 12)
-  for (const z of [-l / 2 - 0.08, l / 2 + 0.08]) for (let i = 0; i < 10; i++) b.box(i % 2 ? DARK : YELLOW, 0.62, 0.46, 0.12, { x: -2.79 + i * 0.62, y: 0.86, z })
+/**
+ * A low-loader, with its wheels about z = 0 and its bar out to the hitch at z = `bar`. The deck runs `l` long about `mid`,
+ * and the chevron boards are as wide as the load.
+ */
+export function trailer(b: Batch, bar: number, mid: number, l = LENGTH + 0.4) {
+  const front = mid + l / 2
+  b.box(DARK, 2.6, 0.34, l, { y: 0.78, z: mid }).box(STEEL, 3.4, 0.14, l, { y: 1.1, z: mid }).box(DARK, 0.3, 0.24, bar - front + 0.2, { y: 0.7, z: (bar + front) / 2 })
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) b.cylinder(DARK, 0.5, 0.42, { x: s * 1.55 - 0.21, y: 0.5, z: -1.15 + i * 1.15, rz: -Math.PI / 2 }, 12)
+  for (const z of [mid - l / 2 - 0.08, front + 0.08]) for (let i = 0; i < 10; i++) b.box(i % 2 ? DARK : YELLOW, WIDTH / 10, 0.4, 0.12, { x: -WIDTH / 2 + (i + 0.5) * WIDTH / 10, y: 0.86, z })
+  for (const s of [-1, 1]) for (const z of [-2, 0, 2]) b.box(DARK, 1.4, 0.16, 0.24, { x: s * 2.2, y: 0.96, z: mid + z }) // outriggers
   return b
 }
-/** Somebody's home, with its front door towards -x. Its lights are still on. */
-export function house(b: Batch, y = HOUSE.up, wall = WALL, roof = SLATE) {
-  const { w, l, h } = HOUSE, rise = 2.3, deep = w + 0.9, pitch = Math.atan2(rise, deep / 2), slope = Math.hypot(rise, deep / 2)
-  b.box(0x9a8f80, w + 0.3, 0.3, l + 0.3, { y }).box(wall, w, h, l, { y: y + 0.3 })
-  b.gable(roof, wall, l + 0.7, rise, deep, { y: y + h + 0.3, ry: Math.PI / 2 }).box(RIDGE, 0.36, 0.16, l + 0.8, { y: y + h + rise + 0.24 })
-  for (const s of [-1, 1]) for (let i = 1; i < 6; i++) { const d = i / 6; b.box(RIDGE, 0.09, 0.05, l + 0.7, { x: s * d * deep / 2, y: y + h + 0.3 + rise * (1 - d), rz: -s * pitch }) } // courses of slates
-  for (const s of [-1, 1]) b.box(WHITE, 0.14, 0.2, l + 0.8, { x: s * deep / 2, y: y + h + 0.2 }) // gutters
-  b.box(0xb9734e, 1, 2.1, 1.1, { x: 1.2, y: y + h + rise - 0.9, z: -2.5 }).box(0x8f5638, 1.2, 0.18, 1.3, { x: 1.2, y: y + h + rise + 1.15, z: -2.5 })
-  for (const z of [-2.78, -2.22]) b.cylinder(0xd08a5e, 0.17, 0.45, { x: 1.2, y: y + h + rise + 1.3, z }, 8)
-  b.box(WHITE, 1.3, 0.1, 1.6, { x: -1.75, y: y + h + rise * 0.49 + 0.36, z: 2.2, rz: pitch }).box(GLASS, 1.05, 0.14, 1.3, { x: -1.75, y: y + h + rise * 0.49 + 0.36, z: 2.2, rz: pitch }) // a skylight
-  const x = -w / 2 - 0.03
-  b.box(WHITE, 0.14, 2.3, 1.4, { x, y: y + 0.3 }).box(0x2f8f5b, 0.2, 2.1, 1.1, { x, y: y + 0.35 }).blob(YELLOW, 0.08, { x: x - 0.14, y: y + 1.35, z: 0.36 }).box(0xb0553c, 0.7, 0.08, 1.2, { x: x - 0.4, y: y + 0.25 }).box(roof, 1, 0.12, 1.9, { x: x - 0.45, y: y + 2.72, rz: 0.25 })
-  for (const z of [-2.6, 2.6]) {
-    b.box(WHITE, 0.14, 1.5, 1.9, { x, y: y + 1.15, z }).box(GLASS, 0.18, 1.25, 1.65, { x, y: y + 1.28, z }).box(WHITE, 0.22, 1.25, 0.09, { x, y: y + 1.28, z }).box(WHITE, 0.22, 0.09, 1.65, { x, y: y + 1.86, z }).box(WOOD, 0.4, 0.28, 1.9, { x: x - 0.2, y: y + 0.88, z })
-    for (let i = 0; i < 6; i++) b.blob([0xdf3b30, 0xffbe3d, 0xe667a3][i % 3], 0.17, { x: x - 0.22, y: y + 1.24, z: z - 0.75 + i * 0.3 })
+/** Where the pieces that can come off go: each into its own batch, so that it can. */
+export type Pieces = Record<Part, Batch>
+/**
+ * Somebody's home, about its middle, with its front door towards -x and its floor at y = 0. `b` is what stays on whatever
+ * happens. Its lights are on.
+ */
+export function house(b: Batch, parts: Pieces, glass: Batch, wall = WALL, roof = SLATE) {
+  const w = WIDTH - 0.6, l = LENGTH - 0.4, h = 2.7, rise = 2.1, deep = WIDTH, pitch = Math.atan2(rise, deep / 2), eave = h + 0.3
+  b.box(0x9a8f80, w + 0.3, 0.3, l + 0.3).box(wall, w, h, l, { y: 0.3 })
+  b.gable(roof, wall, l + 0.4, rise, deep, { y: eave, ry: Math.PI / 2 }).box(RIDGE, 0.36, 0.16, l + 0.5, { y: eave + rise - 0.06 })
+  for (const s of [-1, 1]) for (let i = 1; i < 6; i++) { const d = i / 6; b.box(RIDGE, 0.09, 0.05, l + 0.4, { x: s * d * deep / 2, y: eave + rise * (1 - d), rz: -s * pitch }) } // courses of slates
+  parts.gutterL.box(WHITE, 0.22, 0.24, l + 0.5, { x: deep / 2 - 0.05, y: eave - 0.1 })
+  parts.gutterR.box(WHITE, 0.22, 0.24, l + 0.5, { x: -deep / 2 + 0.05, y: eave - 0.1 })
+  // Patches of slate, proud of the rest: where they were, the felt shows.
+  for (const [part, s, z] of [['tilesL', 1, 1.2], ['tilesR', -1, -1.6]] as const) {
+    b.box(0x6d5f52, 1.6, 0.04, 2, { x: s * 1.6, y: eave + rise * (1 - 1.6 / (deep / 2)) + 0.03, z, rz: -s * pitch })
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const d = 0.95 + j * 0.55; parts[part].box(shade(roof, 0.9 + ((i + j) % 3) * 0.14), 0.5, 0.08, 0.46, { x: s * d, y: eave + rise * (1 - d / (deep / 2)) + 0.08, z: z - 0.75 + i * 0.5, rz: -s * pitch }) }
   }
-  for (const z of [-l / 2 + 0.9, l / 2 - 0.9]) for (const s of [-1, 1]) b.box(YELLOW, slope + 0.1, 0.08, 0.2, { x: s * deep / 4, y: y + h + 0.36 + rise / 2, z, rz: -s * pitch }).box(YELLOW, 0.08, h + 0.4, 0.2, { x: s * (deep / 2 - 0.2), y: y - 0.05, z }) // straps
+  const c = parts.chimney
+  c.box(0xb9734e, 1, 2, 1.1, { x: 1.1, y: eave + rise - 1, z: -1.9 }).box(0x8f5638, 1.2, 0.18, 1.3, { x: 1.1, y: eave + rise + 0.95, z: -1.9 })
+  for (const z of [-2.18, -1.62]) c.cylinder(0xd08a5e, 0.17, 0.45, { x: 1.1, y: eave + rise + 1.1, z }, 8)
+  b.box(0x4a3a30, 0.8, 0.1, 0.9, { x: 1.1, y: eave + rise - 0.55, z: -1.9 }) // the hole it leaves
+  const tilt = { x: -1.5, y: eave + rise * (1 - 1.5 / (deep / 2)) + 0.06, z: 1.5, rz: pitch }
+  parts.skylight.box(WHITE, 1.3, 0.14, 1.5, tilt); parts.skylight.box(0x8fc4d6, 1.05, 0.2, 1.25, tilt)
+  b.box(0x2f2a26, 1.05, 0.04, 1.25, { ...tilt, y: tilt.y - 0.02 })
+  const x = -w / 2 - 0.03
+  b.box(0x2f2a26, 0.06, 2.1, 1.1, { x: x + 0.02, y: 0.3 })
+  parts.door.box(WHITE, 0.14, 2.3, 1.35, { x, y: 0.3 }).box(0x2f8f5b, 0.2, 2.1, 1.1, { x, y: 0.35 }).blob(YELLOW, 0.08, { x: x - 0.14, y: 1.35, z: 0.36 })
+  b.box(0xb0553c, 0.6, 0.08, 1.2, { x: x - 0.3, y: 0.25 })
+  parts.porch.box(roof, 0.9, 0.12, 1.9, { x: x - 0.4, y: 2.6, rz: 0.25 })
+  for (const [part, z] of [['boxF', 1.95], ['boxB', -1.95]] as const) {
+    b.box(WHITE, 0.14, 1.4, 1.7, { x, y: 1.1, z }); glass.box(GLASS, 0.18, 1.18, 1.46, { x, y: 1.21, z }); b.box(WHITE, 0.22, 1.18, 0.08, { x, y: 1.21, z }).box(WHITE, 0.22, 0.08, 1.46, { x, y: 1.76, z })
+    parts[part].box(WOOD, 0.45, 0.3, 1.7, { x: x - 0.22, y: 0.8, z })
+    for (let i = 0; i < 6; i++) parts[part].blob([0xdf3b30, 0xffbe3d, 0xe667a3][i % 3], 0.17, { x: x - 0.25, y: 1.18, z: z - 0.68 + i * 0.27 })
+    // Round the back.
+    b.box(WHITE, 0.1, 1.4, 1.7, { x: -x, y: 1.1, z }); glass.box(GLASS, 0.14, 1.18, 1.46, { x: -x, y: 1.21, z })
+  }
+  for (const s of [-1, 1]) { b.box(WHITE, 1.7, 1.3, 0.1, { y: 1.15, z: s * (l / 2 + 0.02) }); glass.box(GLASS, 1.45, 1.05, 0.14, { y: 1.27, z: s * (l / 2 + 0.02) }) }
   return b
 }
 /** Two seats, two arms and a cushion that never stays put. It faces -x, and is `l` long. */

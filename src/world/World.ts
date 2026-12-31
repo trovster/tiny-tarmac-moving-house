@@ -70,6 +70,8 @@ function things(): Thing[] {
   return list
 }
 
+/** The narrowest way a house will go through (m), and what the signs and the map call a squeeze. */
+export const FITS = 6.15, ROOMY = 7.2
 /** How far the bollards stand from the middle of their road (m). */
 export const POST = 3.05
 /** How far the load can reach past the edge of an open tile: buildings, rock and trunks stand back from it (m). */

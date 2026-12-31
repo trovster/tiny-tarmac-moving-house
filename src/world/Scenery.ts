@@ -1,8 +1,9 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Points, ShaderMaterial, SRGBColorSpace, Vector3 } from 'three'
 import type { InstancedMesh, Material, Object3D } from 'three'
 import { moored, trawler } from './Boats'
+import { TrafficModel } from './Vehicles'
 import { ADDRESSES, at, COLS, DIRS, numbersOn, DEPOT, ROWS, STREETS, TILE } from './County'
-import type { Address } from './County'
+import type { Address, Squeeze } from './County'
 import type { Mood } from './Light'
 import { Batch, flat, Grid, seeded, shade, snow, snowy } from './Shapes'
 import { beach, edging, quay, water, WATER, wet } from './Shore'
@@ -11,10 +12,10 @@ import { church, clock, countryside, lots, park, square, stall, street } from '.
 import type { Town } from './Town'
 import { closed, desert, flames, forest, GRASS, OUT, river, ROCK, sand, STONE, WILD } from './Wilds'
 import type { Kit, Moving } from './Wilds'
-import { centre, open, PROPS, room } from './World'
+import { blocks, centre, eastWest, FITS, open, PROPS, ROOMY, room } from './World'
 import type { Point, Tile, World } from './World'
 
-const PAVING = 0xa39a90, DARK = 0x26272d, CREAM = 0xfff6e4
+const PAVING = 0xa39a90, DARK = 0x26272d
 const WALLS = [0xf2ead8, 0xf0c9b8, 0xbfd9dc, 0xf3dc9c, 0xd9e2c2, 0xe9b9a4, 0xdcd3e6], TRIMS = [0xb8483c, 0x2f6f9f, 0x2f7d5b, 0x8a5a8c, 0xc98a2c, 0x4a6478]
 
 /** What the weather is doing: `falling` 0 to 1. */
@@ -34,6 +35,7 @@ export class Scenery {
   private flakes = flakes()
   private festive = new Group()
   private time = 0
+  private cleared = new Map<Squeeze, Group>()
 
   constructor(world: World) {
     const rand = seeded(4711), pick = <T>(list: readonly T[]) => list[Math.floor(rand() * list.length)]
@@ -61,7 +63,8 @@ export class Scenery {
     church(kit, 285, 125)
     river(kit, this.root, this.moving)
     for (const a of ADDRESSES) this.house(kit, a)
-    this.pizzeria(kit)
+    this.depot(kit)
+    this.squeezes(kit, world)
     for (const p of PROPS) {
       if (p.kind === 'clock') clock(kit, p)
       else if (p.kind === 'stall') stall(kit, p)
@@ -106,18 +109,59 @@ export class Scenery {
       this.signs.push(name.material); this.root.add(name)
     }
   }
-  private pizzeria(kit: Town) {
-    const p = centre([DEPOT.col, DEPOT.row]), b = kit.solid.put(p), g = kit.glass.put(p), red = 0xd23b30
-    b.box(0xf6ead0, 9.4, 3.4, 8, { z: -0.4 }).box(shade(red, 0.8), 9.6, 0.3, 8.2, { y: 3.4, z: -0.4 })
-    for (let i = 0; i < 12; i++) b.box(i % 2 ? CREAM : red, 0.8, 0.12, 1.5, { x: -4.4 + i * 0.8, y: 2.55, z: 4.25, rx: 0.3 })
-    g.box(0xffdf9a, 6.4, 1.6, 0.12, { y: 0.7, z: 3.62 })
-    b.box(0x2f8f5b, 1.3, 2.1, 0.14, { x: 3.9, z: 3.62 })
-    // A giant pizza on the roof, seen from the road.
-    b.cylinder(0xc98a42, 2.5, 0.3, { y: 3.7, z: -1.6 }, 22).cylinder(0xc8412b, 2.2, 0.36, { y: 3.7, z: -1.6 }, 22).cylinder(0xffd05a, 2.0, 0.4, { y: 3.7, z: -1.6 }, 22)
-    for (const [x, z] of [[0, 0], [1.1, 0.4], [-1, 0.6], [0.2, -1.2], [-0.8, -0.8], [0.9, -0.8], [0.1, 1.2]]) b.cylinder(0xa92e22, 0.34, 0.46, { x, y: 3.7, z: z - 1.6 }, 10)
-    const name = lettering('DOUGH & BEHOLD', '#fff6e4', 9.2, '#b8362c')
-    name.position.set(p.x, 3.75, p.z + 2.2); this.signs.push(name.material); this.root.add(name)
+  /** Where the van lives: a warehouse with its doors up, tea chests on the roof and the firm's name. */
+  private depot(kit: Town) {
+    const p = centre([DEPOT.col, DEPOT.row]), b = kit.solid.put(p), g = kit.glass.put(p), green = 0x2f6f5a, chest = 0xc49a62
+    b.box(0xf1e3c4, 9.4, 3.6, 8, { z: -0.4 }).box(shade(green, 0.85), 9.6, 0.3, 8.2, { y: 3.6, z: -0.4 })
+    b.box(0x26272d, 3.6, 2.7, 0.14, { x: -1.8, z: 3.6 }).box(0x8f949c, 3.8, 0.45, 0.4, { x: -1.8, y: 2.7, z: 3.66 }).box(green, 1.3, 2.1, 0.14, { x: 3, z: 3.62 })
+    g.box(0xffdf9a, 1.6, 1.1, 0.12, { x: 0.9, y: 1.1, z: 3.62 })
+    for (const [x, y, z, s] of [[-3, 0, -2.6, 1.8], [-0.9, 0, -2.9, 1.5], [-2.4, 1.8, -2.7, 1.2], [1.6, 0, -2.5, 1.6], [3.2, 0, -1.2, 1.2]]) {
+      b.box(chest, s, s, s, { x, y: 3.9 + y, z }).box(shade(chest, 0.7), s + 0.04, 0.14, s + 0.04, { x, y: 3.9 + y + s * 0.42, z }).box(0xf6ead0, s * 0.4, 0.06, s * 0.6, { x, y: 3.9 + y + s, z })
+    }
+    const name = lettering('BUDGE & DAUGHTERS', '#fff6e4', 9.2, '#2f6f5a'), what = lettering('REMOVALS', '#26272d', 5, '#ffbe3d')
+    name.position.set(p.x, 3.95, p.z + 1.6); what.position.set(p.x, 3.96, p.z + 3); this.signs.push(name.material, what.material); this.root.add(name, what)
   }
+  /** Parked cars, boughs, bridge walls and signs: what makes a road narrower than it looks, and paint to say by how much. */
+  private squeezes(kit: Town, world: World) {
+    for (const [i, q] of world.squeezes.entries()) {
+      const ew = eastWest(q), group = new Group(), c = centre([q.col, q.row])
+      for (const o of blocks(q)) {
+        if (o.r !== undefined) {
+          // A trunk, and boughs that reach over the kerb.
+          const out = ew ? [0, Math.sign(o.z - c.z)] : [Math.sign(o.x - c.x), 0], b = kit.solid.at(o.x, o.z)
+          b.cylinder(0x6b5140, 0.42, 3, {}, 7)
+          for (const [u, r, y] of [[0.7, 1.9, 4], [-0.2, 1.3, 4.9], [1.6, 1.2, 3.6]]) b.blob(shade(0x5f7a3d, 0.85 + (u + 0.2) * 0.14), r, { x: out[0] * u + (ew ? (u - 0.5) * 1.4 : 0), y, z: out[1] * u + (ew ? 0 : (u - 0.5) * 1.4), sy: 0.7 }, 1)
+        } else if (o.tag === 'car') {
+          const model = new TrafficModel({ kind: 'car', colour: [0x5b86c4, 0xd8483c, 0xe9b43a, 0xf2f0ea, 0x74b98a, 0x8a6fae][(i + group.children.length) % 6] })
+          model.update({ x: o.x, z: o.z, yaw: o.yaw + (i % 2 ? Math.PI : 0), v: 0, lean: 0 }, 0)
+          group.add(model.root)
+        } else {
+          const b = new Batch(), w = o.w, l = o.l
+          if (o.tag === 'parapet') {
+            b.box(0xb3a58c, w, 1.2, l, {}).box(0x8d7f68, w + 0.2, 0.2, l + 0.1, { y: 1.2 })
+            for (let z = -l / 2 + 0.5; z < l / 2; z += 1.4) b.box(0x978a72, w + 0.04, 1.1, 0.08, { z })
+          } else { // road works: a barrier, a heap, and a roller
+            for (let k = 0; k < 6; k++) b.box(k % 2 ? 0x26272d : 0xffbe3d, w / 6, 0.45, 0.14, { x: -w / 2 + (k + 0.5) * w / 6, y: 0.7, z: l / 2 })
+            for (const s of [-1, 1]) b.box(0x8f949c, 0.14, 1.2, 0.14, { x: s * w / 2, z: l / 2 })
+            b.cone(0x8a6a44, 0.9, 0.9, { x: -0.6 }, 9).box(0xf07a22, 1.2, 0.8, 0.8, { x: 0.8, y: 0.25 }).cylinder(0x3b4048, 0.35, 1.25, { x: 0.18, y: 0.35, z: 0.55, rz: -Math.PI / 2 }, 10)
+          }
+          const m = b.mesh(this.snowed)
+          m.position.set(o.x, 0, o.z); m.rotation.y = o.yaw
+          group.add(m)
+        }
+      }
+      // How much room is left, painted on the road either side of it.
+      const gap = world.clearance(q.col, q.row)
+      if (gap < ROOMY) for (const s of [-1, 1]) {
+        const mark = widthMark(gap, gap < FITS), along = s * 9.5
+        mark.position.set(c.x + (ew ? along : 0), 0.05, c.z + (ew ? 0 : along))
+        this.signs.push(mark.material); group.add(mark)
+      }
+      this.root.add(group); this.cleared.set(q, group)
+    }
+  }
+  /** Takes away a works sign that has been paid for. */
+  clear(q: Squeeze) { const g = this.cleared.get(q); if (g) { g.removeFromParent(); dispose(g); this.cleared.delete(q) } }
   /** Out to sea: boats, a lighthouse and bollards along the wet quay. */
   private coast(kit: Town) {
     const { solid, rand } = kit
@@ -259,4 +303,25 @@ function flakes() {
 
 export function dispose(o: Object3D) {
   o.traverse(c => { const m = c as Mesh; m.geometry?.dispose(); (m as InstancedMesh).isInstancedMesh && (m as InstancedMesh).dispose(); for (const x of [m.material ?? []].flat() as Material[]) { (x as MeshBasicMaterial).map?.dispose(); x.dispose() } })
+}
+
+/** A round sign painted on the road: how wide the way through is. Red if a house won't go, amber if it only just will. */
+function widthMark(gap: number, no: boolean) {
+  const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d')!, map = new CanvasTexture(canvas)
+  canvas.width = canvas.height = 256
+  const draw = () => {
+    ctx.clearRect(0, 0, 256, 256)
+    ctx.fillStyle = no ? '#d8362c' : '#ffb13d'; ctx.beginPath(); ctx.arc(128, 128, 124, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = '#fff9ea'; ctx.beginPath(); ctx.arc(128, 128, 94, 0, Math.PI * 2); ctx.fill()
+    ctx.font = 'italic 900 92px Barlow, sans-serif'; ctx.fillStyle = '#1d1e23'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.fillText(gap.toFixed(1), 124, 118)
+    ctx.font = 'italic 900 46px Barlow, sans-serif'; ctx.fillText('m', 124, 180)
+    // Arrows pointing in from both sides, as on a width limit.
+    ctx.beginPath(); ctx.moveTo(42, 108); ctx.lineTo(66, 128); ctx.lineTo(42, 148); ctx.moveTo(214, 108); ctx.lineTo(190, 128); ctx.lineTo(214, 148); ctx.fill()
+    map.needsUpdate = true
+  }
+  map.colorSpace = SRGBColorSpace; map.anisotropy = 8
+  draw(); void document.fonts.load('italic 900 92px Barlow').then(draw)
+  const material = new MeshLambertMaterial({ map, transparent: true, emissive: 0, emissiveMap: map })
+  return new Mesh(new PlaneGeometry(4.2, 4.2).rotateX(-Math.PI / 2), material)
 }

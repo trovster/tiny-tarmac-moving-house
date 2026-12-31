@@ -21,7 +21,6 @@ interface Load { mass: number; pitch: number; yaw: number; roll: number; spring:
 // further than the suspension really rolls. Settings in between are blended by how much is on board.
 const EMPTY: Load = { mass: 1500, pitch: 7000, yaw: 8200, roll: 1500, spring: 17000, damping: 1300, rollCenter: 0.8, height: 2, sway: 2 }
 const FULL: Load = { mass: 1900, pitch: 8500, yaw: 9500, roll: 2900, spring: 19000, damping: 1100, rollCenter: 1, height: 3.8, sway: 3 }
-export const CAPACITY = 12 // boxes, for the office party
 
 export interface DriveInput { steer: number; throttle: number; brake: number; handbrake: number }
 export interface Wheel { surface: Surface; mount: Vector3; length: number; compression: number; grounded: boolean; point: Vector3; load: number; skid: number }
@@ -51,7 +50,6 @@ export class Vehicle {
   braking = false
   reversing = false
   load: Load = { ...EMPTY }
-  boxes = 0
   private reverseTime = 0
   private force = new Vector3()
   private torque = new Vector3()
@@ -70,9 +68,9 @@ export class Vehicle {
   /** How far the load hangs out over the side it leans to (m), positive to the left. */
   get overhang() { return this.load.height * Math.sin(this.lean) }
 
-  setBoxes(n: number) {
-    this.boxes = n
-    for (const k of Object.keys(EMPTY) as (keyof Load)[]) this.load[k] = lerp(EMPTY[k], FULL[k], n / CAPACITY)
+  /** How much of a full load is on the bed, 0 to 1: heavier, and it leans more. */
+  setLoad(n: number) {
+    for (const k of Object.keys(EMPTY) as (keyof Load)[]) this.load[k] = lerp(EMPTY[k], FULL[k], n)
   }
   reset(x: number, z: number, yaw: number) {
     this.position.set(x, 0.92, z)
@@ -132,7 +130,7 @@ export class Vehicle {
       const velocity = this.pointVelocity(offset), longitudinal = velocity.dot(tangent), lateral = velocity.dot(side)
       let drive = input.throttle * TUNING.engineForce / 4
       if (this.reversing) drive -= TUNING.engineForce * 0.55 * Math.max(0, 1 + Math.min(0, speed) / 6) / 4
-      const braking = (this.reversing ? 0 : input.brake) // analogue: a gentle foot is gentle on the toppings
+      const braking = (this.reversing ? 0 : input.brake) // analogue: a gentle foot is gentle on the piano
          + (front ? 0 : input.handbrake * 1.5)
       drive -= Math.sign(longitudinal) * Math.min(Math.abs(longitudinal) * mass / (4 * dt), braking * TUNING.brakeForce / 4)
       drive -= longitudinal * TUNING.rollingDrag * w.surface.drag * mass * TUNING.gravity / 20

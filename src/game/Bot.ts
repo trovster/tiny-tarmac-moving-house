@@ -1,8 +1,7 @@
 import { DIRS, TILE } from '../world/County'
 import { angle, apart, clamp } from '../world/Ground'
-import { centre, dirOf, exits, LANE, lane, route, tileAt } from '../world/World'
+import { centre, dirOf, exits, FITS, LANE, lane, ROOMY, route, tileAt } from '../world/World'
 import type { Point, Tile } from '../world/World'
-import { FITS, ROOMY } from './Shift'
 import type { Goal, Shift } from './Shift'
 import type { DriveInput } from './Vehicle'
 

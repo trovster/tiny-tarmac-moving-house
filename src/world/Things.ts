@@ -14,7 +14,7 @@ export function glow(w: number, h: number, colour: number, level: (u: number, v:
   return new MeshBasicMaterial({ map: new CanvasTexture(canvas), color: colour, transparent: true, blending: AdditiveBlending, depthWrite: false })
 }
 
-/** Lampposts, cones, wheelie bins and gnomes: they wobble when nudged, and go over when they are hit. All but the lamps go for a slide as well. */
+/** Lampposts, bollards, cones, wheelie bins and gnomes: they wobble when nudged, and go over when they are hit. All but the lamps go for a slide as well. */
 export class Things {
   readonly root = new Group()
   private things: Thing[]
@@ -26,7 +26,7 @@ export class Things {
   private lit = 0
   constructor(things: Thing[]) {
     this.things = things
-    const count = { lamp: 0, cone: 0, gnome: 0, bin: 0, cactus: 0 }
+    const count = { lamp: 0, cone: 0, gnome: 0, bin: 0, cactus: 0, bollard: 0 }
     this.index = things.map(o => count[o.kind]++)
     const b = new Batch(), h = new Batch(), c = new Batch(), m = new Batch(), f = new Batch() // the arm of a lamp reaches out over the road, along +z
     b.cylinder(0x3b4048, 0.24, 0.5, {}, 8).cylinder(0x4a515c, 0.12, 4.9, { y: 0.4 }, 8, 0.09).box(0x4a515c, 0.12, 0.12, 1.5, { y: 5.2, z: 0.62 }).taper(0x3b4048, 0.62, 0.24, 1.05, 0.4, 0.8, { y: 5.22, z: 1.5 })
@@ -44,8 +44,10 @@ export class Things {
     const column = (r: number, h: number, x: number, y: number) => { k.cylinder(green, r, h, { x, y }, 9, r * 0.92).blob(shade(green, 1.12), r * 0.93, { x, y: y + h }).blob(0xe8728f, 0.12, { x, y: y + h + r * 0.86 }, 0); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28; k.box(shade(green, 0.72), 0.06, h, 0.06, { x: x + Math.cos(a) * r, y, z: Math.sin(a) * r }) } }
     column(0.42, 2.8, 0, 0)
     for (const s of [-1, 1]) { k.cylinder(shade(green, 0.9), 0.25, 1.05, { x: s * 0.2, y: 1.2 + s * 0.2, rz: -s * Math.PI / 2 }, 8); column(0.28, 1 + s * 0.2, s * 1.15, 1.1 + s * 0.2) }
+    const post = new Batch()
+    post.cylinder(0x2f3138, 0.2, 1.1, {}, 9, 0.16).cylinder(0xffbe3d, 0.185, 0.24, { y: 0.74 }, 9).blob(0x2f3138, 0.18, { y: 1.12 }).cylinder(0x8f949c, 0.3, 0.05, {}, 9)
     const make = (g: Batch, n: number) => { const o = new InstancedMesh(g.geometry(), snowy(), n); o.castShadow = o.receiveShadow = true; return o }
-    this.meshes = { lamp: make(b, count.lamp), cone: make(c, count.cone), gnome: make(m, count.gnome), bin: make(f, count.bin), cactus: make(k, count.cactus) }
+    this.meshes = { lamp: make(b, count.lamp), cone: make(c, count.cone), gnome: make(m, count.gnome), bin: make(f, count.bin), cactus: make(k, count.cactus), bollard: make(post, count.bollard) }
     this.heads = new InstancedMesh(h.geometry(), new MeshBasicMaterial({ color: 0xd9d4c8 }), count.lamp)
     this.pools = new InstancedMesh(new PlaneGeometry(17, 17).rotateX(-Math.PI / 2), pool(0xffa03c), count.lamp)
     this.state = things.map(() => ({ tilt: 0, speed: 0, slide: 0 }))
@@ -63,7 +65,7 @@ export class Things {
   update(dt: number, all = false) {
     let changed = all
     this.things.forEach((o, n) => {
-      const t = this.state[n], i = this.index[n], slides = o.kind !== 'lamp' && o.kind !== 'cactus'
+      const t = this.state[n], i = this.index[n], slides = o.kind !== 'lamp' && o.kind !== 'cactus' && o.kind !== 'bollard'
       if (o.wobble) { t.speed += Math.min(3, o.wobble); o.wobble = 0 }
       if (!all && !o.down && !t.tilt && !t.speed) return
       if (o.down) { // over it goes, with one bounce
