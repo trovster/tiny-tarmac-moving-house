@@ -69,6 +69,21 @@ export function sofa(b: Batch, { x = 0, y = 0, z = 0, ry = 0 }: Place = {}, colo
   b.offset = was
   return b
 }
+/** A grandfather clock, standing on its own feet: 4 tall, its dial tipped back so that it can be read from above, facing -z. */
+export function longcase(b: Batch, y = 0) {
+  const oak = 0x7a4526, dark = shade(oak, 0.7), lit = shade(oak, 1.25), tip = 0.86
+  b.box(dark, 1.5, 0.3, 1.2, { y }).box(oak, 1.36, 0.9, 1.06, { y: y + 0.3 }).box(dark, 1.5, 0.12, 1.2, { y: y + 1.2 })
+  b.box(oak, 1, 1.5, 0.84, { y: y + 1.3 }).box(0x2a1a12, 0.56, 1.1, 0.06, { y: y + 1.5, z: -0.43 }).box(YELLOW, 0.06, 0.7, 0.04, { y: y + 1.75, z: -0.47 }).blob(YELLOW, 0.16, { y: y + 1.72, z: -0.48, sz: 0.4 })
+  b.box(dark, 1.6, 0.14, 1.3, { y: y + 2.8 }).box(oak, 1.5, 0.5, 1.2, { y: y + 2.94 })
+  // The hood: a slab leaning back, with the dial on it.
+  b.box(oak, 1.7, 1.55, 0.3, { y: y + 3.2, z: -0.5, rx: tip }).box(lit, 1.8, 0.16, 0.42, { y: y + 4.2, z: 0.68, rx: tip })
+  const at = (up: number, out: number) => ({ y: y + 3.2 + Math.cos(tip) * up + Math.sin(tip) * out, z: -0.5 + Math.sin(tip) * up - Math.cos(tip) * out, rx: tip - Math.PI / 2 })
+  b.cylinder(YELLOW, 0.78, 0.05, at(0.78, 0.14), 24).cylinder(WHITE, 0.66, 0.05, at(0.78, 0.17), 24)
+  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, p = at(0.78 + Math.cos(a) * 0.54, 0.23); b.box(0x1d1e23, i % 3 ? 0.06 : 0.11, 0.02, i % 3 ? 0.1 : 0.15, { ...p, x: Math.sin(a) * 0.54 }) }
+  for (const [a, l, w] of [[-0.9, 0.34, 0.1], [0.55, 0.5, 0.07]]) for (let k = 0; k < 5; k++) { const d = l * (k + 0.5) / 5, p = at(0.78 + Math.cos(a) * d, 0.24); b.box(0x1d1e23, w, 0.03, l / 4, { ...p, x: Math.sin(a) * d }) }
+  for (const s of [-1, 1]) b.blob(YELLOW, 0.13, { x: s * 0.7, y: y + 4.35, z: 0.72 })
+  return b
+}
 /** A grand piano, lid up, about 1.9 wide and 2.4 long, with its keys towards -z. */
 export function piano(b: Batch, y = 0) {
   const body: [number, number][] = [[0.95, -1.1], [0.95, 0.1], [0.62, 0.62], [0.42, 1.15], [0, 1.32], [-0.5, 1.28], [-0.95, 0.95], [-0.95, -1.1]]

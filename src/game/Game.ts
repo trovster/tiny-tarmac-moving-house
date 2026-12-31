@@ -1,6 +1,6 @@
 import { Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, Scene, Vector3, WebGLRenderer } from 'three'
 import { Haptics } from '../Haptics'
-import { HouseModel, person, pianoMesh, sofaMesh, Truck } from '../models'
+import { clockMesh, HouseModel, person, pianoMesh, sofaMesh, Truck } from '../models'
 import { dispose, Scenery } from '../world/Scenery'
 import { address, bayOf, DIRS, doorOf } from '../world/County'
 import { Batch } from '../world/Shapes'
@@ -12,10 +12,11 @@ import { Overhead } from './Camera'
 import { headlights, Puffs, SkidMarks } from './Effects'
 import { PARTS } from './House'
 import { Input } from './Input'
-import { nameOf, pitchOf } from './Loads'
+import { CLOCK, nameOf, pitchOf } from './Loads'
+import { LOW } from '../world/World'
 import { MOODS } from './Mood'
 import { BAY, MARKS, RING, SHIFTS, Shift } from './Shift'
-import type { Move, ShiftEvent, ShiftId } from './Shift'
+import type { Load, Move, ShiftEvent, ShiftId } from './Shift'
 import { Sound } from './Sound'
 import { loadBest, loadMuted, saveBest, saveMuted } from './Storage'
 import { BAR, LENGTH, MIDDLE, WIDTH } from './Tow'
@@ -132,8 +133,8 @@ export class Game {
   private puffs = new Puffs()
   /** One for each house job of the shift, keyed by the job's place in it. */
   private homes = new Map<number, { model: HouseModel; drop: number }>()
-  /** A sofa or piano that isn't on the truck: in the road, or on its way up or down. */
-  private loose = { sofa: sofaMesh(), piano: pianoMesh() }
+  /** A load that isn't on the truck: in the road, or on its way up or down. */
+  private loose = { sofa: sofaMesh(), piano: pianoMesh(), clock: clockMesh() }
   private movers = [person(2), person(5)]
   private customers: Customer[] = []
   private traffic: TrafficModel[] = []
@@ -156,7 +157,7 @@ export class Game {
     this.canvas = canvas
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
     this.light = new Light(this.scene, this.renderer)
-    this.scene.add(this.truck.root, this.pointers.root, this.beams, this.skids.mesh, this.puffs.mesh, this.loose.sofa, this.loose.piano, ...this.movers)
+    this.scene.add(this.truck.root, this.pointers.root, this.beams, this.skids.mesh, this.puffs.mesh, ...Object.values(this.loose), ...this.movers)
     const { signal } = this.controller
     this.ui = new UI(parent, this.input, {
       start: i => this.start(i), resume: () => this.pause(), restart: () => this.start(this.index), menu: () => this.title(), pause: () => this.pause(), mute: () => this.mute(), preview: i => this.mood(SHIFTS[i].id),
@@ -252,7 +253,7 @@ export class Game {
   /** Says what the job is. */
   private brief() {
     const job = this.run.now
-    this.ui.toast(job.kind === 'house' ? `${job.name![0].toUpperCase()}${job.name!.slice(1)} is moving. All of it. Find a way it fits` : `A ${job.kind} at No. ${job.from}, for No. ${job.to}`)
+    this.ui.toast(job.kind === 'house' ? `${job.name![0].toUpperCase()}${job.name!.slice(1)} is moving. All of it. Find a way it fits` : job.kind === 'clock' ? `A grandfather clock at No. ${job.from}, for No. ${job.to}. Mind the tunnels` : `A ${job.kind} at No. ${job.from}, for No. ${job.to}`)
   }
   /** Gives the last thing that was said time to be read before the next job. */
   private later(seconds: number) { const s = this.run, job = s.job; setTimeout(() => { if (this.run === s && s.job === job && this.mode === 'playing' && !s.done) this.brief() }, seconds * 1000) }
@@ -270,7 +271,7 @@ export class Game {
     const say = (text: string, warn = false) => { if (!quiet) this.ui.toast(text, warn) }, sound = (...a: Parameters<Sound['play']>) => { if (!quiet) this.sound?.play(...a) }
     const feel = (p: number[]) => { if (!quiet) this.haptics.play(p) }, shake = (n: number) => { if (!quiet) this.view.shake(n) }
     switch (e.type) {
-      case 'load': sound('load', 2); feel(FEEL.load); say(e.kind === 'sofa' ? 'Sofa aboard. Some of it, anyway' : 'Piano aboard. Gently: it has castors'); break
+      case 'load': sound('load', 2); feel(FEEL.load); say({ sofa: 'Sofa aboard. Some of it, anyway', piano: 'Piano aboard. Gently: it has castors', clock: 'Clock aboard. It has to stand up' }[e.kind as Load]); break
       case 'hitch': sound('load', 6); feel(FEEL.load); this.puffs.burst(x, 1, z, [YELLOW, WHITE], 12, 0.24, 5); say('Hitched. Mind the lampposts'); break
       case 'deliver': {
         const n = (s.def.jobs[s.done ? s.job - 1 : s.job - 1] as { to: number }).to, a = address(n), to = doorOf(a), happy = e.power! > 0.7
@@ -285,11 +286,12 @@ export class Game {
       case 'setdown': this.puffs.burst(x, 0.5, z, [DUST, WHITE, 0x9a8a72], 40, 0.7, 9); sound('land'); sound('happy'); feel(FEEL.happy); shake(0.7); say('Home. Exactly where you parked it'); break
       case 'note': if (!quiet) { this.sound?.note(pitchOf(e.note!), e.power!); this.ui.note(e.note!, nameOf(e.note!)); this.haptics.play(FEEL.note) } break
       case 'damage': {
-        const what = e.part ? PARTS[e.part] : MARKS[e.kind as 'sofa' | 'piano']
+        const what = e.part ? PARTS[e.part] : MARKS[e.kind as Load]
         this.puffs.burst(x, e.part ? 4 : 1.8, z, e.part ? [0x4f7f9c, 0xb9734e, WHITE, 0x7a4b2c] : [0xa07acf, WHITE], 16, 0.3, 6)
         sound('knock'); feel(FEEL.crash); shake(0.7); say(`${what.why}: −£${what.cost}`, true); break
       }
-      case 'fallen': sound('knock'); sound('land'); feel(FEEL.crash); shake(0.9); say(`The ${e.kind}’s gone over the side! Go back for it`, true); break
+      case 'fallen': sound('knock'); sound('land'); feel(FEEL.crash); shake(0.9); say(e.low ? `${LOW} m tunnel, ${CLOCK.tall} m clock. Go back for it` : `The ${e.kind}’s gone over the side! Go back for it`, true); break
+      case 'strike': if (!quiet) { this.sound?.note(130.8, 2.4); this.ui.note(0, 'Bong'); this.haptics.play(FEEL.note) } break
       case 'pickup': sound('load', 5); feel(FEEL.load); say('Back on. Say nothing'); break
       case 'bill':
         this.puffs.burst(x, 1, z, e.bill === 'lamp' ? [0x8f949c, 0xffe3a6] : e.bill === 'gnome' ? [RED, 0x3f7fc1, WHITE] : e.bill === 'bin' ? [0x37a058, 0x3d4a44, WHITE] : e.bill === 'cactus' ? [0x3f8f4e, 0x74b98a] : [0xf07a22, WHITE], e.bill === 'cone' ? 6 : 16, 0.22, 6)
@@ -325,8 +327,9 @@ export class Game {
 
     const at = this.truck.root.position
     const goal = s.goal, moving = s.busy > 0 && (goal?.kind === 'fetch' || goal?.kind === 'deliver' || goal?.kind === 'fallen')
-    const aboard = s.carrying && s.kind !== 'house' && !moving ? s.kind as 'sofa' | 'piano' : undefined
-    this.truck.update(v, this.accumulator / STEP, dt, aboard, s.sofa.angle, s.piano, this.time, s.towing)
+    const aboard = s.carrying && s.kind !== 'house' && !moving ? s.kind as Load : undefined
+    this.truck.update(v, this.accumulator / STEP, dt, aboard, s.sofa.angle, s.piano, s.clock, this.time, s.towing)
+    this.scenery!.over(at.x, at.z, dt)
     this.beams.position.set(at.x, 0, at.z); this.beams.rotation.y = v.yaw
     this.scenery!.update(dt, this.view.focus, this.view.reach)
     s.traffic.movers.forEach((m, i) => {
@@ -369,10 +372,10 @@ export class Game {
       home.model.update(pose, current ? s.broken : NONE, true, festive, this.glow)
     }
   }
-  /** A sofa or piano in the road, or two removers getting it up or down. */
+  /** A load in the road, or two removers getting it up or down. */
   private carry() {
     const s = this.run, goal = s.goal, kind = s.kind, job = s.now
-    this.loose.sofa.visible = this.loose.piano.visible = false
+    for (const m of Object.values(this.loose)) m.visible = false
     for (const m of this.movers) m.visible = false
     if (kind === 'house' || job.kind === 'house' || s.done) return
     const mesh = this.loose[kind]
@@ -389,7 +392,10 @@ export class Game {
     if (!at) return
     mesh.visible = true
     mesh.position.copy(centre(at.clone()))
-    mesh.rotation.set(0, s.fallen && !s.busy ? 0.8 : 0, s.fallen && !s.busy ? 0.25 : 0)
+    // In the road it lies as it fell: a clock on its back.
+    const down = !!s.fallen && !s.busy, flat = down && kind === 'clock'
+    mesh.rotation.set(flat ? 1.35 : 0, down ? 0.8 : 0, down && !flat ? 0.25 : 0, 'YXZ')
+    if (flat) mesh.position.y += 0.5
   }
   /** Customers on their doorsteps: hopping if it was good, shaking if it wasn't. */
   private fliers(dt: number) {

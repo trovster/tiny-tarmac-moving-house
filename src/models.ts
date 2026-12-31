@@ -1,10 +1,11 @@
 import { Group, Mesh, MeshBasicMaterial } from 'three'
 import type { Object3D } from 'three'
-import { house, piano, sofa, trailer, UP } from './cargo'
+import { house, longcase, piano, sofa, trailer, UP } from './cargo'
 import type { Pieces } from './cargo'
 import { PARTS } from './game/House'
 import type { Part } from './game/House'
 import { SOFA } from './game/Loads'
+import type { Load } from './game/Shift'
 import { BAR, LENGTH, MIDDLE, WIDTH } from './game/Tow'
 import { TUNING } from './game/Vehicle'
 import type { Vehicle } from './game/Vehicle'
@@ -23,6 +24,7 @@ export function sofaMesh() {
   return root
 }
 export const pianoMesh = () => solid(piano(new Batch()))
+export const clockMesh = () => solid(longcase(new Batch()))
 
 export function person(n: number, child = false) {
   const b = new Batch(), gown = [0x8456b8, 0x3b82d6, 0xd8483c, 0x2f8f5b, 0xe98a7a][n % 5], skin = [0xf0c9a8, 0x8a5a3c, 0xd9a47c, 0x6b4430][n % 4], hair = [0x5a3a22, 0xd8d4cc, 0x26272d, 0xc98a3c][(n + 1) % 4]
@@ -39,6 +41,7 @@ export class Truck {
   /** What is on the bed. The sofa turns about its front end. */
   private sofa = sofaMesh()
   private piano = pianoMesh()
+  private clock = clockMesh()
   private beacons: Mesh
   private head: Mesh
   private tail: Mesh
@@ -74,8 +77,8 @@ export class Truck {
     this.beacons = lights.mesh(new MeshBasicMaterial({ vertexColors: true }), false)
     this.head = head.mesh(lamps.head.clone(), false); this.tail = tail.mesh(lamps.tail.clone(), false)
     this.sofa.position.set(0, FLOOR, SOFA.pivot)
-    this.piano.position.set(0, FLOOR, PIANO_AT)
-    this.body.add(solid(b), this.head, this.tail, this.beacons, this.sofa, this.piano)
+    this.piano.position.set(0, FLOOR, PIANO_AT); this.clock.position.set(0, FLOOR, PIANO_AT)
+    this.body.add(solid(b), this.head, this.tail, this.beacons, this.sofa, this.piano, this.clock)
     const chassis = solid(base), g = wheel(WHEEL, 0.44, CREAM)
     this.wheels = [[-1, TUNING.rearAxle], [1, TUNING.rearAxle], [-1, TUNING.frontAxle], [1, TUNING.frontAxle]].map(([s, z]) => {
       const pivot = new Group(), m = new Mesh(g, paint)
@@ -100,12 +103,13 @@ export class Truck {
     return this.body.position.y + UNDER * Math.cos(a) + (low + UNDER * Math.sin(a)) * Math.tan(a) - WHEEL - 0.02
   }
   /** `load`: what is on the bed, if anything, and how it sits. */
-  update(v: Vehicle, alpha: number, dt: number, load: 'sofa' | 'piano' | undefined, swing: number, roll: { u: number; v: number }, time: number, towing: boolean) {
+  update(v: Vehicle, alpha: number, dt: number, load: Load | undefined, swing: number, roll: { u: number; v: number }, lean: { u: number; v: number }, time: number, towing: boolean) {
     const { position, rotation } = v.interpolated(alpha)
     this.root.position.copy(position); this.root.quaternion.copy(rotation)
     this.body.rotation.z = v.roll - v.lean
     this.sofa.visible = load === 'sofa'; this.sofa.rotation.y = -swing
     this.piano.visible = load === 'piano'; this.piano.position.set(roll.u, FLOOR, PIANO_AT + roll.v); this.piano.rotation.y = roll.u * 0.12
+    this.clock.visible = load === 'clock'; this.clock.rotation.set(lean.v, 0, -lean.u)
     this.spin += v.signedSpeed * dt / WHEEL
     this.wheels.forEach((w, i) => {
       w.position.y = Math.min(v.wheels[i].mount.y - v.wheels[i].length + 0.09, this.ceiling(w.position.x))

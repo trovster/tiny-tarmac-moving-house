@@ -32,7 +32,7 @@ test('map: the shifts between them use town, desert, forest and harbour, and Chr
 })
 test('jobs: introduced one at a time, then together', () => {
   const kinds = S.SHIFTS.map(s => new Set(s.jobs.map(j => j.kind)))
-  assert.deepEqual([...kinds[0]], ['sofa']); assert(kinds[1].has('piano')); assert(kinds[2].has('house'))
+  assert.deepEqual([...kinds[0]], ['sofa']); assert(kinds[1].has('piano')); assert(kinds[2].has('house')); assert(kinds[3].has('clock'))
   assert.equal(kinds.at(-1).size, 3)
 })
 
@@ -70,6 +70,36 @@ test('piano: over the side in the road, it can be picked up again, and costs', (
   assert(s.fallen && !s.carrying && s.lost === 1 && s.owed > 0 && !s.unbroken)
   assert(events(s).includes('fallen'))
   arrive(s); assert(s.carrying && !s.fallen)
+})
+
+test('clock: it leans in a bend and stands up again; too hard and it goes over', () => {
+  const gentle = new L.Clock(), hard = new L.Clock()
+  for (let t = 0; t < 2; t += DT) assert(!gentle.step(DT, 0, 2.5))
+  assert(gentle.lean > 0.05 && gentle.u < 0, 'it leans out of the bend')
+  for (let t = 0; t < 6; t += DT) gentle.step(DT, 0, 0)
+  assert(gentle.lean < 0.02)
+  let over = false
+  for (let t = 0; t < 2; t += DT) over ||= hard.step(DT, -9, 0)
+  assert(over)
+})
+test('clock: a tunnel knocks it off, though the truck and everything else goes through', () => {
+  const w = new W.World(), low = w.squeezes.filter(q => q.kind === 'tunnel')
+  assert(low.length >= 3 && L.CLOCK.tall > W.LOW)
+  for (const q of low) for (const kind of ['clock', 'sofa', 'piano']) {
+    const s = shift({ kind, from: 9, to: 22 }), c = W.centre([q.col, q.row]), ew = W.eastWest(q)
+    arrive(s); s.vehicle.reset(c.x - (ew ? 9 : 0), c.z - (ew ? 0 : 9), ew ? Math.PI / 2 : 0); s.events.length = 0
+    for (let t = 0; t < 8 && !s.fallen && (ew ? s.vehicle.position.x - c.x : s.vehicle.position.z - c.z) < 8; t += DT) s.step(DT, { ...idle, throttle: s.vehicle.speed < 3 ? 0.3 : 0 })
+    assert.equal(!!s.fallen, kind === 'clock', `${kind} at ${q.col},${q.row}`)
+    if (kind === 'clock') { assert(s.events.some(e => e.type === 'fallen' && e.low)); assert(!w.low(W.tileAt(s.fallen.x, s.fallen.z)), 'it can be picked up') }
+  }
+})
+test('clock: for every clock job the shortest way is through a tunnel, and there is another', () => {
+  const w = new W.World()
+  for (const s of S.SHIFTS) for (const j of s.jobs.filter(j => j.kind === 'clock')) {
+    const [a, b] = [j.from, j.to].map(n => { const p = C.bayOf(C.address(n)); return W.tileAt(p.x, p.z) })
+    const best = fits => Math.min(...[0, 1, 2, 3].map(d => W.route(a, b, d, fits)?.length ?? Infinity))
+    assert(best(t => !w.low(t)) > best(), `${s.name}: nothing to avoid`); assert(best(t => !w.low(t)) < Infinity)
+  }
 })
 
 test('house: wider than the lane, it hitches, follows, and is delivered only when square on its plot', () => {

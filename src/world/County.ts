@@ -91,8 +91,9 @@ export const STREETS: Street[] = [
  * How much room is left is worked out from the things themselves (World.gapAt), so the signs and the map can't be wrong.
  * car: one parked half on the pavement. cars: one each side. works: a sign that the council will move, for a fee.
  * posts: bollards that fold if they are nudged gently. tree: boughs over both kerbs. parapet: a bridge, `half` its width.
+ * tunnel: room for the truck and for anything on it that isn't tall.
  */
-export interface Squeeze { kind: 'car' | 'cars' | 'works' | 'posts' | 'tree' | 'parapet'; col: number; row: number; side?: 1 | -1; half?: number }
+export interface Squeeze { kind: 'car' | 'cars' | 'works' | 'posts' | 'tree' | 'parapet' | 'tunnel'; col: number; row: number; side?: 1 | -1; half?: number }
 export const SQUEEZES: Squeeze[] = [
   { kind: 'cars', col: 20, row: 6 }, { kind: 'cars', col: 24, row: 2 }, { kind: 'cars', col: 28, row: 10 }, { kind: 'cars', col: 16, row: 14 },
   { kind: 'car', col: 16, row: 10, side: -1 }, { kind: 'car', col: 24, row: 14, side: 1 }, { kind: 'car', col: 18, row: 8, side: -1 }, { kind: 'car', col: 30, row: 4, side: 1 },
@@ -100,6 +101,7 @@ export const SQUEEZES: Squeeze[] = [
   { kind: 'posts', col: 26, row: 12 }, { kind: 'posts', col: 14, row: 4 },
   { kind: 'tree', col: 20, row: 2 }, { kind: 'tree', col: 18, row: 16 }, { kind: 'tree', col: 34, row: 16 },
   { kind: 'parapet', col: 37, row: 6, half: 2.8 }, { kind: 'parapet', col: 37, row: 2, half: 3.4 },
+  { kind: 'tunnel', col: 10, row: 16 }, { kind: 'tunnel', col: 14, row: 12 }, { kind: 'tunnel', col: 26, row: 16 },
 ]
 
 /**

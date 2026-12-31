@@ -72,6 +72,8 @@ function things(): Thing[] {
 
 /** The narrowest way a house will go through (m), and what the signs and the map call a squeeze. */
 export const FITS = 6.15, ROOMY = 7.2
+/** How high a tunnel is, how long, and half its width (m). */
+export const LOW = 4.2, DEEP = 6, TUNNEL = 2.7
 /** How far the bollards stand from the middle of their road (m). */
 export const POST = 3.05
 /** How far the load can reach past the edge of an open tile: buildings, rock and trunks stand back from it (m). */
@@ -89,6 +91,7 @@ export function blocks(q: Squeeze): Obstacle[] {
     case 'works': return sides.map(s => ({ ...spot(s * 3.5), w: 3.4, l: 1.4, yaw, tag: 'works' }))
     case 'tree': return [-1, 1].map(s => ({ ...spot(s * 3.55, s * 1.5), r: 0.45, tag: 'tree' }))
     case 'parapet': return [-1, 1].map(s => ({ ...spot(s * (q.half! + 0.35)), w: 0.7, l: TILE, yaw, tag: 'parapet' }))
+    case 'tunnel': return [-1, 1].map(s => ({ ...spot(s * (TUNNEL + 1.4)), w: 2.8, l: DEEP, yaw, tag: 'tunnel' }))
     default: return []
   }
 }
@@ -164,6 +167,9 @@ export class World implements Ground {
   }
   /** The council has taken the sign away. */
   remove(q: Squeeze) { this.squeezes = this.squeezes.filter(s => s !== q); this.rebuild() }
+  /** Whether a tile has a tunnel over it, and whether a spot is under one. */
+  low([c, r]: Tile) { return this.squeezes.some(q => q.kind === 'tunnel' && q.col === c && q.row === r) }
+  under(p: Point) { const t = tileAt(p.x, p.z), c = centre(t); return this.low(t) && Math.abs(eastWest({ col: t[0], row: t[1] }) ? p.x - c.x : p.z - c.z) < DEEP / 2 + 0.4 }
   /** Everything the house can't go through, within reach of (x, z): buildings and the rest, standing posts, and squeezes. */
   obstaclesNear(x: number, z: number, reach = 9): Obstacle[] {
     const list: Obstacle[] = [], [c0, r0] = tileAt(x - reach, z - reach), [c1, r1] = tileAt(x + reach, z + reach), h = TILE / 2

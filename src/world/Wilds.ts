@@ -96,7 +96,7 @@ function nook({ rand }: Kit, at: Point): Point | undefined {
 }
 
 /** Rock in bands, from the bottom of a cliff to the top. */
-const STRATA = [0xa0553a, 0xbf7649, 0xad5f3f, 0xc98553, 0xa65a3c, 0xc47d50], LAYER = 0.85
+export const STRATA = [0xa0553a, 0xbf7649, 0xad5f3f, 0xc98553, 0xa65a3c, 0xc47d50], LAYER = 0.85
 export function desert(kit: Kit, t: Tile) {
   const k = at(...t), here = centre(t), { rand } = kit, g = kit.ground.at(here.x, here.z), b = kit.solid.at(here.x, here.z)
   if (isWay(k)) return track(kit, t, DIRT)

@@ -1,15 +1,16 @@
 import { address, streetOf, streetAt } from '../world/County'
 import { drawChart } from '../world/Chart'
 import type { Move } from '../world/Chart'
-import { FITS, ROOMY, tileAt } from '../world/World'
+import { FITS, LOW, ROOMY, tileAt } from '../world/World'
 import { icons } from '../game/icons'
 import { PARTS, SHED } from '../game/House'
 import type { Part } from '../game/House'
 import type { Control, Input } from '../game/Input'
 import { BILLS, FEE, SHIFTS } from '../game/Shift'
-import type { Bill, Shift } from '../game/Shift'
+import type { Bill, Load, Shift } from '../game/Shift'
 import { loadBest, loadSteering, saveSteering } from '../game/Storage'
 import type { Best, Steering } from '../game/Storage'
+import { CLOCK } from '../game/Loads'
 import { WIDTH } from '../game/Tow'
 import { LOGO } from './logo'
 
@@ -24,7 +25,8 @@ export interface Actions { start(i: number): void; resume(): void; restart(): vo
 /** The county as a map wants it for this job: road widths and the house, if one is moving. */
 function chart(canvas: HTMLCanvasElement, t: number, names: boolean, shift: Shift) {
   const v = shift.vehicle, job = shift.now, goal = shift.goal
-  const move: Move | undefined = job.kind === 'house' && !shift.done ? { gap: (c, r) => shift.world.clearance(c, r), fits: FITS, roomy: ROOMY, plot: job.to, house: shift.carrying ? undefined : job.from } : undefined
+  const move: Move | undefined = job.kind === 'house' && !shift.done ? { gap: (c, r) => shift.world.clearance(c, r), fits: FITS, roomy: ROOMY, plot: job.to, house: shift.carrying ? undefined : job.from }
+    : job.kind === 'clock' && !shift.done ? { gap: (c, r) => shift.world.low([c, r]) ? 0 : 99, fits: 1, roomy: 2 } : undefined
   drawChart(canvas, t, names, { x: v.position.x, z: v.position.z, yaw: v.yaw }, move, job.kind === 'house' ? undefined : goal)
 }
 const starRow = (stars: boolean[]) => `<span class="stars" aria-label="${stars.filter(Boolean).length} of 3 stars">${stars.map(s => `<i class="${s ? 'on' : ''}">${icons.star}</i>`).join('')}</span>`
@@ -48,7 +50,6 @@ export class UI {
         <div class="lockup">${LOGO}</div>
         <div class="levels"></div>
         <p class="keys"><span><kbd>← → ↑ ↓</kbd> or <kbd>WASD</kbd> Drive</span><span><kbd>N</kbd> Map</span><span><kbd>E</kbd> Move a sign</span><span><kbd>Space</kbd> Handbrake</span><span><kbd>H</kbd> Horn</span><span><kbd>R</kbd> Reset</span></p>
-        <button class="link howto">How to play</button>
       </section>
       <section class="hud" aria-label="Shift">
         <div class="card time"><b>0:00.0</b><span class="bill"></span></div>
@@ -76,7 +77,6 @@ export class UI {
         <button class="big resume">${icons.play} Carry on</button>
         <button class="big plain restart">${icons.reset} Restart shift</button>
         <fieldset class="steering"><legend>Steering</legend>${(['buttons', 'stick'] as const).map(s => `<label><input type="radio" name="steering" value="${s}"><span>${s === 'stick' ? 'Thumbstick' : 'Buttons'}</span></label>`).join('')}</fieldset>
-        <button class="link howto">How to play</button>
         <button class="link menu">Clock off</button>
       </div></section>
       <section class="sheet chart" aria-label="Map of the county" hidden><div>
@@ -92,24 +92,13 @@ export class UI {
         <button class="big next"></button>
         <button class="big plain restart">${icons.reset} Work it again</button>
         <button class="link menu">Clock off</button>
-      </div></section>
-      <section class="sheet how" aria-label="How to play" hidden><div>
-        <h2>How to play</h2>
-        <ul>
-          <li><b>The sofa</b> hangs out of the back and swings wide. Take corners gently, or it takes a lamppost with it, then leaves.</li>
-          <li><b>The piano</b> is on castors. Brake or turn hard and it rolls, and plays. Hit the side hard enough and it goes over.</li>
-          <li><b>The house</b> is wider than the lane. Drive down the middle. Road paint and the map show how wide each squeeze is: under ${FITS.toFixed(1)} m and it will not fit, so find another way.</li>
-          <li><b>Park it.</b> Set the house square inside the outline on its plot and stop. If it is skew, back up and try again.</li>
-          <li><b>Three stars:</b> finish, beat the par time, and lose or break nothing.</li>
-        </ul>
-        <button class="big got">Got it</button>
       </div></section>`
     parent.append(this.root)
     this.root.querySelectorAll<HTMLElement>('[data-control]').forEach(el => input.bind(el, el.dataset.control as Control))
     input.bindStick(this.$('.stick'))
     const on = (s: string, f: () => void) => this.root.querySelectorAll(s).forEach(el => el.addEventListener('click', f))
     on('.resume', actions.resume); on('.map', actions.map); on('.closemap', actions.map); on('.sign', actions.map); on('.mini', actions.map); on('.hud .move', actions.move)
-    on('.howto', () => { this.$('.how').hidden = false; this.$('.how .got').focus({ preventScroll: true }) }); on('.got', () => { this.$('.how').hidden = true }); on('.restart', actions.restart); on('.menu', actions.menu); on('.pause', actions.pause); on('.mute', actions.mute)
+    on('.restart', actions.restart); on('.menu', actions.menu); on('.pause', actions.pause); on('.mute', actions.mute)
     this.root.querySelectorAll<HTMLInputElement>('[name=steering]').forEach(el => { el.checked = el.value === this.steering; el.addEventListener('change', () => { this.steering = el.value as Steering; saveSteering(this.steering); this.applySteering() }) })
     this.applySteering()
     const touch = () => document.body.classList.add('touch')
@@ -121,7 +110,7 @@ export class UI {
 
   private screen(name: 'title' | 'playing' | 'paused' | 'chart' | 'results') {
     document.body.dataset.screen = name
-    this.$('.paused').hidden = name !== 'paused'; this.$('.results').hidden = name !== 'results'; this.$('.sheet.chart').hidden = name !== 'chart'; this.$('.how').hidden = true
+    this.$('.paused').hidden = name !== 'paused'; this.$('.results').hidden = name !== 'results'; this.$('.sheet.chart').hidden = name !== 'chart'
     this.$('.title').inert = name !== 'title'
   }
   title() {
@@ -129,7 +118,7 @@ export class UI {
     const list = this.$('.levels')
     list.innerHTML = SHIFTS.map((s, i) => {
       const best = loadBest(s.id), free = unlocked(i)
-      return `<button class="level ${s.id}" ${free ? '' : 'disabled'}><b>${s.name}</b><small>${free ? `${s.place} · ${best ? `best ${clockTime(best.time)}` : `beat ${clockTime(s.par)}`}` : `Finish ${SHIFTS[i - 1].name} first`}</small>${free ? starRow(best?.stars ?? [false, false, false]) : `<span class="lock">${icons.lock}</span>`}</button>`
+      return `<button class="level ${s.id}" ${free ? '' : 'disabled'}><b>${s.name}</b><small>${free ? best ? `best ${clockTime(best.time)}` : `beat ${clockTime(s.par)}` : `Finish ${SHIFTS[i - 1].name} first`}</small>${free ? starRow(best?.stars ?? [false, false, false]) : `<span class="lock">${icons.lock}</span>`}</button>`
     }).join('')
     list.querySelectorAll('button').forEach((el, i) => {
       el.addEventListener('click', () => this.actions.start(i))
@@ -143,10 +132,11 @@ export class UI {
   chart(shift: Shift) {
     this.screen('chart')
     const scroll = this.$('.chart .scroll'), canvas = scroll.querySelector('canvas')!, ratio = Math.min(2, devicePixelRatio)
-    const t = Math.max(17, Math.floor(Math.min(scroll.clientWidth / 44, (innerHeight - (shift.kind === 'house' ? 190 : 160)) / 26))), v = shift.vehicle
+    const t = Math.max(17, Math.floor(Math.min(scroll.clientWidth / 44, (innerHeight - (shift.kind === 'house' || shift.kind === 'clock' ? 190 : 160)) / 26))), v = shift.vehicle
     canvas.width = 44 * t * ratio; canvas.height = 26 * t * ratio; canvas.style.width = `${44 * t}px`
     chart(canvas, t * ratio, true, shift)
-    this.$('.chart .legend').hidden = shift.kind !== 'house'
+    const legend = this.$('.chart .legend'), clock = shift.kind === 'clock'
+    legend.hidden = shift.kind !== 'house' && !clock; legend.classList.toggle('low', clock); this.text('.legend .no', clock ? 'Too low for the clock' : 'Won’t fit')
     scroll.scrollTo(v.position.x * t / 10 - scroll.clientWidth / 2, v.position.z * t / 10 - scroll.clientHeight / 2)
     this.$('.closemap').focus({ preventScroll: true })
   }
@@ -213,13 +203,18 @@ export class UI {
     state.hidden = !shown
     if (shown) {
       const left = house ? 1 - shift.broken.size / SHED : shift.condition
-      this.text('.state span', house ? shift.broken.size ? `House: ${[...shift.broken].at(-1)!.replace(/.*/, p => PARTS[p as Part].why.toLowerCase())} gone` : 'House: all there' : `${job.kind === 'sofa' ? 'Sofa' : 'Piano'} ${Math.round(left * 100)}%`)
+      this.text('.state span', house ? shift.broken.size ? `House: ${[...shift.broken].at(-1)!.replace(/.*/, p => PARTS[p as Part].why.toLowerCase())} gone` : 'House: all there' : `${{ sofa: 'Sofa', piano: 'Piano', clock: 'Clock' }[job.kind as Load]} ${Math.round(left * 100)}%`)
       state.style.setProperty('--left', `${Math.round(left * 100)}%`); state.classList.toggle('low', left < 0.55)
     }
     // How narrow it gets, against how wide the house is.
     const gap = this.$('.card.gap'), fit = shift.fit, near = !!fit && fit.off < 30
-    gap.hidden = !house || near
-    if (!gap.hidden) {
+    const tall = shift.carrying && job.kind === 'clock'
+    gap.hidden = !tall && (!house || near)
+    if (tall) {
+      const low = shift.lowAhead
+      this.text('.gap', `${low ? `Low tunnel ahead ${LOW.toFixed(1)} m` : 'Nothing low ahead'} · clock ${CLOCK.tall.toFixed(1)} m`)
+      gap.dataset.fit = low ? 'no' : 'yes'
+    } else if (!gap.hidden) {
       const ahead = shift.ahead
       this.text('.gap', `${ahead > 11 ? 'Wide open' : `Gap ahead ${ahead.toFixed(1)} m`} · house ${WIDTH.toFixed(1)} m`)
       gap.dataset.fit = ahead < FITS ? 'no' : ahead < ROOMY ? 'tight' : 'yes'

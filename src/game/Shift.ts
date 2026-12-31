@@ -7,15 +7,17 @@ import { centre, exits, FITS, headingOf, open, tileAt, walled, World } from '../
 import type { Point, Thing, Tile } from '../world/World'
 import { partAt, PARTS, SHED } from './House'
 import type { Part } from './House'
-import { noteFor, Piano, PIANO, Sofa, SOFA } from './Loads'
+import { Clock, CLOCK, noteFor, Piano, PIANO, Sofa, SOFA } from './Loads'
 import { HITCH, LENGTH, MIDDLE, overlap, Trailer, WIDTH } from './Tow'
 import type { Obstacle, Pose } from './Tow'
 import { Vehicle } from './Vehicle'
 import type { DriveInput } from './Vehicle'
 
-export type Kind = 'sofa' | 'piano' | 'house'
-/** A sofa or a piano goes from one house number to another. */
-export interface Small { kind: 'sofa' | 'piano'; from: number; to: number }
+/** What goes on the truck itself. */
+export type Load = 'sofa' | 'piano' | 'clock'
+export type Kind = Load | 'house'
+/** A sofa, a piano or a clock goes from one house number to another. */
+export interface Small { kind: Load; from: number; to: number }
 /** A whole house goes from where it stands on its trailer to its plot. Both are the middle of the house; yaw is the way it faces. */
 export interface Move { kind: 'house'; from: Pose; to: Pose; name: string; /** Tiles the bot drives through on the way in. */ via?: Tile[] }
 export type JobDef = Small | Move
@@ -32,8 +34,8 @@ export const SHIFTS: ShiftDef[] = [
   { id: 'settee', name: 'Settee Day', place: 'Town', traffic: 2, seed: 3, par: 115, jobs: [{ kind: 'sofa', from: 9, to: 22 }, { kind: 'sofa', from: 15, to: 3 }] },
   { id: 'gulch', name: 'Grand Upright', place: 'Desert', traffic: 4, seed: 5, par: 135, jobs: [{ kind: 'sofa', from: 13, to: 39 }, { kind: 'piano', from: 40, to: 42 }] },
   { id: 'woods', name: 'Flat Pack', place: 'Forest', traffic: 4, seed: 7, par: 155, jobs: [{ kind: 'piano', from: 44, to: 43 }, { kind: 'house', name: 'Fern Cottage', from: WOODS, to: CLEARING }] },
-  { id: 'tide', name: 'Sea View', place: 'Harbour', traffic: 5, seed: 9, par: 180, jobs: [{ kind: 'sofa', from: 41, to: 31 }, { kind: 'house', name: 'the beach house', from: CAMP, to: SEAFRONT, via: [[7, 20]] }] },
-  { id: 'christmas', name: 'Home for Christmas', place: 'Everywhere', traffic: 6, seed: 11, par: 240, jobs: [{ kind: 'sofa', from: 8, to: 25 }, { kind: 'piano', from: 29, to: 45 }, { kind: 'house', name: 'Gran’s house', from: WOODS, to: HOLLY }] },
+  { id: 'tide', name: 'Sea View', place: 'Harbour', traffic: 5, seed: 9, par: 205, jobs: [{ kind: 'clock', from: 41, to: 32 }, { kind: 'house', name: 'the beach house', from: CAMP, to: SEAFRONT, via: [[7, 20]] }] },
+  { id: 'christmas', name: 'Snowed In', place: 'Everywhere', traffic: 6, seed: 11, par: 240, jobs: [{ kind: 'clock', from: 17, to: 34 }, { kind: 'piano', from: 29, to: 45 }, { kind: 'house', name: 'Gran’s house', from: WOODS, to: HOLLY }] },
 ]
 export const BAY = 5 // metres from the middle of the road in front of a door
 export const RING = 3.2 // metres from where the truck stands to hitch up
@@ -47,11 +49,11 @@ export const BILLS = {
 } as const
 export type Bill = keyof typeof BILLS
 /** What the loads cost when they are marked. */
-export const MARKS = { sofa: { cost: 45, why: 'A torn cushion' }, piano: { cost: 80, why: 'A chipped piano' } } as const
+export const MARKS = { sofa: { cost: 45, why: 'A torn cushion' }, piano: { cost: 80, why: 'A chipped piano' }, clock: { cost: 60, why: 'A cracked clock face' } } as const
 
 export interface ShiftEvent {
-  type: 'job' | 'load' | 'deliver' | 'hitch' | 'setdown' | 'note' | 'damage' | 'fallen' | 'pickup' | 'bill' | 'fee' | 'fold' | 'bump' | 'honk' | 'fail' | 'done'
-  at: Point; power?: number; bill?: Bill; part?: Part; kind?: Kind; note?: number
+  type: 'job' | 'load' | 'deliver' | 'hitch' | 'setdown' | 'note' | 'damage' | 'fallen' | 'strike' | 'pickup' | 'bill' | 'fee' | 'fold' | 'bump' | 'honk' | 'fail' | 'done'
+  at: Point; power?: number; bill?: Bill; part?: Part; kind?: Kind; note?: number; /** Knocked off by a tunnel. */ low?: boolean
 }
 /** Where there is something to do. `yaw`: the way to be facing when there. */
 export interface Goal extends Point { kind: 'fetch' | 'deliver' | 'fallen' | 'hitch' | 'plot'; yaw?: number }
@@ -69,6 +71,7 @@ export class Shift {
   readonly traffic: Traffic
   readonly sofa = new Sofa()
   readonly piano = new Piano()
+  readonly clock = new Clock()
   events: ShiftEvent[] = []
   time = 0
   running = false
@@ -81,9 +84,9 @@ export class Shift {
   carrying = false
   /** Stopped while something is loaded or set down: the truck can't be driven. 0 to 1 through it. */
   busy = 0
-  /** A sofa or piano lying in the road. */
+  /** A sofa, piano or clock lying in the road. */
   fallen?: Point
-  /** How much of the sofa or piano is left, 1 to 0. */
+  /** How much of the load is left, 1 to 0. */
   condition = 1
   /** What has come off the house being moved. */
   broken = new Set<Part>()
@@ -92,7 +95,7 @@ export class Shift {
   /** Times a load was marked or a part came off, and times one fell off altogether. */
   marks = 0
   lost = 0
-  /** Marked sofas and pianos, in pounds, and fees for moving signs. */
+  /** Marked loads, in pounds, and fees for moving signs. */
   repairs = 0
   fees = 0
   readonly hits: Record<Bill, number> = { cone: 0, gnome: 0, bin: 0, bollard: 0, cactus: 0, car: 0, lamp: 0 }
@@ -159,6 +162,13 @@ export class Shift {
     for (let i = 0; i < 4 && open(c, r); i++, ew ? c += step : r += step) gap = Math.min(gap, this.world.gapAt(c, r, ew))
     return gap
   }
+  /** Whether there is a tunnel in the next few tiles ahead. */
+  get lowAhead() {
+    const v = this.vehicle, f = v.forward, ew = Math.abs(f.x) > Math.abs(f.z), step = Math.sign(ew ? f.x : f.z)
+    let [c, r] = tileAt(v.position.x, v.position.z)
+    for (let i = 0; i < 5 && open(c, r); i++, ew ? c += step : r += step) if (this.world.low([c, r])) return true
+    return false
+  }
   /** Stretches of the road ahead as wide as the house, for drawing: each side says whether something is in its way. */
   guide(length = 2.5, count = 8) {
     const v = this.vehicle, yaw = v.yaw, s = Math.sin(yaw), c = Math.cos(yaw), out: { x: number; z: number; yaw: number; side: number; blocked: boolean }[] = []
@@ -175,7 +185,7 @@ export class Shift {
 
   private begin() {
     this.carrying = false; this.busy = 0; this.settle = 0; this.fallen = undefined; this.condition = 1; this.broken = new Set()
-    this.sofa.angle = this.sofa.spin = 0; this.piano.rest(); this.tailAt = undefined
+    this.sofa.angle = this.sofa.spin = 0; this.piano.rest(); this.clock.rest(); this.tailAt = undefined
   }
   private finish() {
     this.job++
@@ -195,7 +205,7 @@ export class Shift {
     if (this.kind === 'house' && !this.carrying && !this.done) standing.push(this.house!)
     const parked: Obstacle[] = standing.map(p => ({ x: p.x, z: p.z, w: WIDTH, l: LENGTH, yaw: p.yaw, tag: 'house' }))
     world.movers = [...traffic.movers.map(m => m.wall), ...parked.flatMap(walled)]
-    v.setLoad(!this.carrying ? 0 : this.kind === 'house' ? 1 : this.kind === 'piano' ? 0.6 : 0.3)
+    v.setLoad(!this.carrying ? 0 : this.kind === 'house' ? 1 : this.kind === 'sofa' ? 0.3 : 0.6)
     const before = { x: v.velocity.x, z: v.velocity.z }
     v.step(dt, input, world)
     let towed: ReturnType<Trailer['tow']> = []
@@ -223,7 +233,7 @@ export class Shift {
     } else if (post > 1 && !felled.length) this.emit('bump', { power: post })
     else if (bump > 0.8) this.emit('bump', { power: bump * 0.5 })
     if (this.towing) this.houseHits(towed)
-    this.loads(dt, Math.max(wall, post, bump))
+    this.loads(dt, Math.max(wall, post, bump), felled.length > 0)
     if (this.done) return
     this.serve(dt)
   }
@@ -254,17 +264,25 @@ export class Shift {
   }
 
   private note(note: number, power: number) { this.emit('note', { note, power }) }
-  private mark(kind: 'sofa' | 'piano', power: number, cost: number) {
+  private mark(kind: Load, power: number, cost: number) {
     this.sore = 1; this.marks++; this.repairs += MARKS[kind].cost
     this.condition = Math.max(0, this.condition - cost)
     this.emit('damage', { kind, power })
-    if (!this.condition) this.fail(kind === 'sofa' ? 'The sofa is now mostly springs. They’ve cancelled.' : 'The piano is now a very expensive harp.')
+    if (!this.condition) this.fail({ sofa: 'The sofa is now mostly springs. They’ve cancelled.', piano: 'The piano is now a very expensive harp.', clock: 'The clock has stopped. So has the job.' }[kind])
   }
-  /** The sofa swings and the piano rolls. `jolt`: how hard the truck itself was knocked. */
-  private loads(dt: number, jolt: number) {
+  /** The sofa swings, the piano rolls and the clock leans. `jolt`: how hard the truck itself was knocked. `soft`: by something that gave way. */
+  private loads(dt: number, jolt: number, soft: boolean) {
     const v = this.vehicle, job = this.now
     if (!this.carrying || job.kind === 'house') return
     const f = v.forward, forward = this.pull.x * f.x + this.pull.z * f.z, left = this.pull.x * f.z - this.pull.z * f.x
+    if (job.kind === 'clock') {
+      const was = this.clock.lean, over = this.clock.step(dt, forward, left), low = this.world.under({ x: v.position.x - f.x, z: v.position.z - f.z })
+      if (over || low) { this.fall(low); return }
+      if (jolt > 2.5 && !soft && this.sore < 0) this.mark('clock', jolt, 0.2)
+      if (this.done) return
+      if (this.clock.lean > CLOCK.strikes && was <= CLOCK.strikes && this.grace < 0) { this.grace = 1.2; this.emit('strike', { power: this.clock.lean }) }
+      return
+    }
     if (job.kind === 'piano') {
       const knock = this.piano.step(dt, forward, left)
       if (knock) {
@@ -302,15 +320,15 @@ export class Shift {
       if (this.done) return
     }
   }
-  /** Over the side it goes. */
-  private fall() {
+  /** Over the side it goes. `low`: a tunnel had it. */
+  private fall(low = false) {
     const { x, z } = this.vehicle.position
-    this.fallen = this.world.clearNear(x, z, 7, p => this.traffic.movers.every(m => apart(p.x, p.z, p.x, p.z, m.wall) > 4.2))
+    this.fallen = this.world.clearNear(x, z, 7, p => !this.world.low(tileAt(p.x, p.z)) && this.traffic.movers.every(m => apart(p.x, p.z, p.x, p.z, m.wall) > 4.2))
     this.carrying = false; this.lost++; this.marks++
-    this.repairs += MARKS[this.kind as 'sofa' | 'piano'].cost
+    this.repairs += MARKS[this.kind as Load].cost
     this.condition = Math.max(0, this.condition - 0.25)
-    this.sofa.angle = this.sofa.spin = 0; this.piano.rest()
-    this.emit('fallen', { kind: this.kind, at: { ...this.fallen } })
+    this.sofa.angle = this.sofa.spin = 0; this.piano.rest(); this.clock.rest()
+    this.emit('fallen', { kind: this.kind, low, at: { ...this.fallen } })
     if (!this.condition || this.lost >= 3) this.fail('It has been in the road more than on the truck. They’ve rung a proper firm.')
   }
 
@@ -350,7 +368,7 @@ export class Shift {
     const ways = exits([c, r]).filter(d => !this.towing || this.world.gapAt(c, r, d % 2 === 0) > FITS).map(headingOf)
     v.reset(p.x, p.z, ways.reduce((a, b) => turn(b) < turn(a) ? b : a, ways[0] ?? 0))
     if (this.towing) this.trailer.line(v)
-    this.sofa.angle = this.sofa.spin = 0; this.piano.du = this.piano.dv = 0; this.tailAt = undefined
+    this.sofa.angle = this.sofa.spin = 0; this.piano.du = this.piano.dv = 0; this.clock.rest(); this.tailAt = undefined
     this.toppled = 0; this.pull = { x: 0, z: 0 }
   }
 }

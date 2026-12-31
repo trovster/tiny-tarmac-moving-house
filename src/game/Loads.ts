@@ -1,5 +1,5 @@
 /**
- * The two things that ride on the truck itself. Each is told how the truck is accelerating, forwards and to its left (m/s²),
+ * The three things that ride on the truck itself. Each is told how the truck is accelerating, forwards and to its left (m/s²),
  * and feels the opposite. Truck frame: u to the driver's left, v forwards.
  */
 import { clamp } from '../world/Ground'
@@ -46,6 +46,24 @@ export class Piano {
     if (Math.abs(this.u) > PIANO.u) { bounce(this.u > 0 ? 'left' : 'right', Math.abs(this.du), (this.v / PIANO.v + 1) / 2); this.u = Math.sign(this.u) * PIANO.u; this.du *= -0.45 }
     if (Math.abs(this.v) > PIANO.v) { bounce(this.v > 0 ? 'front' : 'back', Math.abs(this.dv), (this.u / PIANO.u + 1) / 2); this.v = Math.sign(this.v) * PIANO.v; this.dv *= -0.45 }
     return knock
+  }
+  rest() { this.u = this.v = this.du = this.dv = 0 }
+}
+
+/** The grandfather clock stands up, because it won't go in any other way. `tall`: its top from the road (m). `out`: how far it leans before it goes (rad). */
+export const CLOCK = { tall: 5.2, out: 0.42, strikes: 0.2 }
+export class Clock {
+  /** How far it leans, to the left and forwards. */
+  u = 0
+  v = 0
+  du = 0
+  dv = 0
+  get lean() { return Math.hypot(this.u, this.v) }
+  /** Returns true if it has gone over. */
+  step(dt: number, forward: number, left: number) {
+    this.du += (-left * 0.32 - this.u * 5 - this.du * 1.6) * dt; this.dv += (-forward * 0.32 - this.v * 5 - this.dv * 1.6) * dt
+    this.u += this.du * dt; this.v += this.dv * dt
+    return this.lean > CLOCK.out
   }
   rest() { this.u = this.v = this.du = this.dv = 0 }
 }

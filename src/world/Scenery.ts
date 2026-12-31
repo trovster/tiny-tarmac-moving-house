@@ -6,13 +6,13 @@ import { ADDRESSES, at, COLS, DIRS, numbersOn, DEPOT, ROWS, SQUEEZES, STREETS, T
 import type { Address, Squeeze } from './County'
 import type { Mood } from './Light'
 import { Batch, flat, Grid, seeded, shade, snow, snowy } from './Shapes'
-import { beach, edging, quay, water, WATER, wet } from './Shore'
+import { beach, breakwater, bridge, edging, quay, water, WATER, wet } from './Shore'
 import { pool, Things } from './Things'
 import { church, clock, countryside, lots, park, square, stall, street } from './Town'
 import type { Town } from './Town'
-import { closed, desert, flames, forest, GRASS, OUT, river, ROCK, sand, STONE, WILD } from './Wilds'
+import { closed, desert, flames, forest, GRASS, OUT, river, ROCK, sand, STONE, STRATA, WILD } from './Wilds'
 import type { Kit, Moving } from './Wilds'
-import { blocks, centre, eastWest, FITS, open, PROPS, ROOMY, room } from './World'
+import { blocks, centre, DEEP, eastWest, FITS, LOW, open, PROPS, ROOMY, room, TUNNEL } from './World'
 import type { Point, Tile, World } from './World'
 
 const PAVING = 0xa39a90, DARK = 0x26272d
@@ -36,6 +36,8 @@ export class Scenery {
   private festive = new Group()
   private time = 0
   private cleared = new Map<Squeeze, Group>()
+  /** The tops of the tunnels, which clear when the truck is underneath. */
+  private lids: { x: number; z: number; material: Material }[] = []
 
   constructor(world: World) {
     const rand = seeded(4711), pick = <T>(list: readonly T[]) => list[Math.floor(rand() * list.length)]
@@ -49,7 +51,7 @@ export class Scenery {
         else if (k === 'w') wet(ground, t, rand)
         else if (k === 's') beach(ground, t, rand)
         else if (k === '#') { quay(ground, t, rand); if (!ADDRESSES.some(a => a.col === c && a.row === r)) warehouse(kit, p, c) }
-        if (k === '=') for (const s of [-1, 1]) solid.at(p.x, p.z).box(0xb8483c, TILE, 0.35, 0.3, { y: 0.55, z: 0, x: 0 }).box(0xb8483c, 0.3, 0.9, TILE, { x: s * 4.85 })
+        if (k === '=') bridge(kit, t, rand)
       } else if (c < 13) desert(kit, t)
       else if (c > 30) forest(kit, t)
       else if (k === 'X') countryside(kit, c, r)
@@ -57,7 +59,7 @@ export class Scenery {
       else if (k === 'm' || k === '*') square(kit, t)
       else ground.at(p.x, p.z).quad(shade(PAVING, 0.9), TILE, TILE, 0, 0, 0.01)
     }
-    edging(kit)
+    edging(kit); breakwater(kit)
     lots(kit)
     park(kit, 200, 40, 15, 15)
     church(kit, 285, 125)
@@ -125,6 +127,7 @@ export class Scenery {
   private squeezes(kit: Town, world: World) {
     for (const [i, q] of world.squeezes.entries()) {
       const ew = eastWest(q), group = new Group(), c = centre([q.col, q.row])
+      if (q.kind === 'tunnel') { this.tunnel(q, group, c, ew); continue }
       for (const o of blocks(q)) {
         if (o.r !== undefined) {
           // A trunk, and boughs that reach over the kerb.
@@ -153,13 +156,38 @@ export class Scenery {
       // How much room is left, painted on the road either side of it.
       const gap = world.clearance(q.col, q.row)
       if (gap < ROOMY) for (const s of [-1, 1]) {
-        const mark = widthMark(gap, gap < FITS), along = s * 9.5
+        const mark = limitMark(gap.toFixed(1), gap < FITS), along = s * 9.5
         mark.position.set(c.x + (ew ? along : 0), 0.05, c.z + (ew ? 0 : along))
         this.signs.push(mark.material); group.add(mark)
       }
       this.root.add(group); this.cleared.set(q, group)
     }
   }
+  /** A low way through: a rock arch in the desert, and rooms over the street in town. Its height is painted on the road at both ends. */
+  private tunnel(q: Squeeze, group: Group, c: Point, ew: boolean) {
+    const legs = new Batch(), lid = new Batch(), rock = q.col < 13, side = TUNNEL + 1.3, material = snowy(), rand = seeded(q.col * 97 + q.row)
+    if (rock) {
+      for (const s of [-1, 1]) for (let i = 0; i < 5; i++) legs.box(shade(STRATA[i], 0.95 + rand() * 0.1), 2.6 - rand() * 0.2, LOW / 5, DEEP - rand() * 0.5, { x: s * (side + 0.05), y: i * LOW / 5 })
+      for (let i = 0; i < 3; i++) lid.box(shade(STRATA[(i + 5) % 6], 0.95 + rand() * 0.15), 11.4 - i * 1.7 - rand() * 0.4, 0.85, DEEP + 0.5 - i * 1.3, { x: (rand() - 0.5) * 0.8, y: LOW + i * 0.85, z: (rand() - 0.5) * 0.3 })
+      for (let i = 0; i < 16; i++) { const n = 0.35 + rand() * 0.7; lid.blob(shade(ROCK, 0.85 + rand() * 0.35), n, { x: (rand() - 0.5) * 10.5, y: LOW + 0.5 + rand() * 0.4, z: (i % 2 ? 1 : -1) * (DEEP / 2 + rand() * 0.2), sy: 0.8, ry: rand() * 6 }, 0) }
+      for (let i = 0; i < 5; i++) lid.blob(0x7f8a4a, 0.3 + rand() * 0.4, { x: (rand() - 0.5) * 7, y: LOW + 2.6, z: (rand() - 0.5) * 2.4, sy: 0.7 }, 0)
+    } else {
+      const brick = 0x9b5a44, wall = q.col < 20 ? 0xf0c9b8 : 0xbfd9dc
+      for (const s of [-1, 1]) legs.box(brick, 2.6, LOW, DEEP, { x: s * side }).box(shade(brick, 0.8), 2.7, 0.3, DEEP + 0.1, { x: s * side, y: 1.6 }).box(0xd9d0bd, 0.3, LOW, DEEP + 0.16, { x: s * (TUNNEL + 0.12) })
+      lid.box(shade(brick, 1.1), 10.8, 0.5, DEEP + 0.1, { y: LOW }).box(wall, 10.6, 1.9, DEEP - 0.3, { y: LOW + 0.5 }).gable(0x56657a, wall, 11, 1.5, DEEP + 0.6, { y: LOW + 2.4 }).box(0x3e4a5a, 11.1, 0.14, 0.34, { y: LOW + 3.86 })
+      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) lid.box(0xffffff, 1.5, 1.2, 0.1, { x: -3.75 + i * 2.5, y: LOW + 0.8, z: s * (DEEP / 2 - 0.12) }).box(0x5f8494, 1.25, 0.95, 0.16, { x: -3.75 + i * 2.5, y: LOW + 0.92, z: s * (DEEP / 2 - 0.12) })
+      lid.box(0xa8604a, 0.8, 1.6, 0.8, { x: 3.6, y: LOW + 2.6, z: -1.3 }).cylinder(0xd08a5c, 0.17, 0.35, { x: 3.6, y: LOW + 4.2, z: -1.3 }, 7)
+    }
+    // Hazard stripes on the lip, at both ends.
+    for (const s of [-1, 1]) for (let i = 0; i < 9; i++) lid.box(i % 2 ? DARK : 0xffbe3d, TUNNEL * 2 / 9, 0.55, 0.16, { x: -TUNNEL + (i + 0.5) * TUNNEL * 2 / 9, y: LOW, z: s * (DEEP / 2 + 0.34) })
+    const turned = new Group(); turned.add(legs.mesh(this.snowed), lid.mesh(material)); turned.position.set(c.x, 0, c.z); turned.rotation.y = ew ? Math.PI / 2 : 0
+    material.transparent = true
+    this.lids.push({ x: c.x, z: c.z, material })
+    for (const s of [-1, 1]) { const m = limitMark(LOW.toFixed(1), true, true), along = s * 9.5; m.position.set(c.x + (ew ? along : 0), 0.05, c.z + (ew ? 0 : along)); this.signs.push(m.material); group.add(m) }
+    group.add(turned); this.root.add(group)
+  }
+  /** Where the truck is: a tunnel's top clears to show it. */
+  over(x: number, z: number, dt: number) { for (const l of this.lids) l.material.opacity += ((Math.hypot(l.x - x, l.z - z) < DEEP / 2 + 4.5 ? 0.25 : 1) - l.material.opacity) * Math.min(1, dt * 7) }
   /** Takes away any squeeze that is no longer in the county: a works sign that has been paid for. */
   clear(left: readonly Squeeze[]) { for (const [q, g] of this.cleared) if (!left.includes(q)) { g.removeFromParent(); dispose(g); this.cleared.delete(q) } }
   /** Out to sea: boats, a lighthouse and bollards along the wet quay. */
@@ -306,8 +334,8 @@ export function dispose(o: Object3D) {
   o.traverse(c => { const m = c as Mesh; m.geometry?.dispose(); (m as InstancedMesh).isInstancedMesh && (m as InstancedMesh).dispose(); for (const x of [m.material ?? []].flat() as Material[]) { (x as MeshBasicMaterial).map?.dispose(); x.dispose() } })
 }
 
-/** A round sign painted on the road: how wide the way through is. Red if a house won't go, amber if it only just will. */
-function widthMark(gap: number, no: boolean) {
+/** A round sign painted on the road: how wide the way through is, or how `high`. Red if the load won't go, amber if it only just will. */
+function limitMark(metres: string, no: boolean, high = false) {
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d')!, map = new CanvasTexture(canvas)
   canvas.width = canvas.height = 256
   const draw = () => {
@@ -315,10 +343,11 @@ function widthMark(gap: number, no: boolean) {
     ctx.fillStyle = no ? '#d8362c' : '#ffb13d'; ctx.beginPath(); ctx.arc(128, 128, 124, 0, Math.PI * 2); ctx.fill()
     ctx.fillStyle = '#fff9ea'; ctx.beginPath(); ctx.arc(128, 128, 94, 0, Math.PI * 2); ctx.fill()
     ctx.font = 'italic 900 92px Barlow, sans-serif'; ctx.fillStyle = '#1d1e23'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    ctx.fillText(gap.toFixed(1), 124, 118)
-    ctx.font = 'italic 900 46px Barlow, sans-serif'; ctx.fillText('m', 124, 180)
-    // Arrows pointing in from both sides, as on a width limit.
-    ctx.beginPath(); ctx.moveTo(42, 108); ctx.lineTo(66, 128); ctx.lineTo(42, 148); ctx.moveTo(214, 108); ctx.lineTo(190, 128); ctx.lineTo(214, 148); ctx.fill()
+    ctx.fillText(metres, 124, high ? 124 : 118)
+    if (!high) { ctx.font = 'italic 900 46px Barlow, sans-serif'; ctx.fillText('m', 124, 180) }
+    // Arrows pointing in from both sides, as on a width limit, or from above and below.
+    const tips = [[42, 108, 66, 128, 42, 148], [214, 108, 190, 128, 214, 148]]
+    ctx.beginPath(); for (const p of tips) { const [a, b, c, d, e, f] = high ? [p[1], p[0], p[3], p[2], p[5], p[4]] : p; ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.lineTo(e, f) } ctx.fill()
     map.needsUpdate = true
   }
   map.colorSpace = SRGBColorSpace; map.anisotropy = 8

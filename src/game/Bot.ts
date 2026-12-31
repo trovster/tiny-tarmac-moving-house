@@ -20,10 +20,10 @@ export class Bot {
   private shift: Shift
   constructor(shift: Shift) { this.shift = shift }
 
-  /** The tiles to drive through to get there, a house only by the roads it fits down. */
+  /** The tiles to drive through to get there: a house only by the roads it fits down, and a clock never through a tunnel. */
   private way(goal: Goal) {
     const s = this.shift, { vehicle: v, world } = s, towing = s.towing
-    const fits = (t: Tile, d: number) => !towing || world.gapAt(t[0], t[1], d % 2 === 0) >= FITS
+    const tall = s.carrying && s.kind === 'clock', fits = (t: Tile, d: number) => tall ? !world.low(t) : !towing || world.gapAt(t[0], t[1], d % 2 === 0) >= FITS
     let from = tileAt(v.position.x, v.position.z), facing = dirOf(v.yaw)
     // From the next tile if it is too late to turn in this one.
     const step = [[1, 0], [0, 1], [-1, 0], [0, -1]][facing]
@@ -68,7 +68,11 @@ export class Bot {
         while (this.line.length && behind(this.line.at(-1)!) < end) this.line.pop()
         for (let d = end; d >= -10; d -= 1.5) this.line.push({ x: goal.x - u * d, z: goal.z - w * d })
       }
-    } else this.line = [...this.line.filter(p => Math.hypot(p.x - goal.x, p.z - goal.z) > 6), goal]
+    } else {
+      // Stop on its own side of the road, clear of whatever is coming.
+      const [u, w] = DIRS[states.at(-1)?.[1] ?? 0], side = goal.kind === 'hitch' ? 0 : 1.5
+      this.line = [...this.line.filter(p => Math.hypot(p.x - goal.x, p.z - goal.z) > 6), { x: goal.x + w * side, z: goal.z - u * side }]
+    }
     this.corners = states.flatMap(([t, into], i) => (i < states.length - 1 ? states[i + 1][1] !== into : !exits(t).includes(into)) ? [centre(t)] : []) // or a wall
   }
 
