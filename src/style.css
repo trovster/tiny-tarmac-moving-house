@@ -114,6 +114,8 @@ body:not([data-screen=title]) .title { opacity: 0; visibility: hidden; }
 .level:enabled:is(:hover, :focus-visible) .stars i.on { color: #b3271d; }
 .keys { margin: 0; display: flex; flex-wrap: wrap; gap: .5em 1.3em; padding: .5em .9em; background: #26272dd0; font-size: clamp(12px, 1.05vw, 16px); }
 .touch .keys { display: none; }
+/* Six keys: two rows of three, never five and one. */
+@media (max-width: 640px) { .keys { display: grid; grid-template-columns: repeat(3, auto); } }
 kbd { font: inherit; color: var(--yellow); }
 
 /* Pause and results */
@@ -185,7 +187,7 @@ mark { background: var(--yellow); color: var(--ink); padding: 0 .4em; }
   .sign { max-width: 92vw; }
 }
 @media (max-aspect-ratio: 1/1) and (max-height: 760px) { .levels { gap: 5px; } .level { padding-block: .4em .55em; } }
-@media (max-height: 480px) and (orientation: landscape) { .keys { display: none; } .lockup { width: min(46vw, 104vh); } .level { font-size: 13px; } .sheet > div { width: min(92vw, 560px); gap: 7px; padding: 12px 22px; } .sheet.chart > div { width: min(96vw, 900px); padding: 8px; } .chart .scroll { max-height: calc(100dvh - 90px); } .how ul { font-size: 13px; gap: .3em; } .won i { font-size: 30px; } .big { min-height: 40px; } dl { grid-template-columns: 1fr 1fr; column-gap: 26px; font-size: 14px; } }
+@media (max-height: 480px) and (orientation: landscape) { .keys { display: none; } .lockup { width: min(46vw, 104vh); } .level { font-size: 13px; } .sheet > div { width: min(92vw, 560px); gap: 7px; padding: 12px 22px; } .sheet.chart > div { width: min(96vw, 900px); padding: 8px; } .chart .scroll { max-height: calc(100dvh - 90px); } .how ul { font-size: 13px; gap: .3em; } .won i { font-size: 30px; } .big { min-height: 40px; } dl { grid-template-columns: 1fr 1fr; column-gap: 26px; font-size: 14px; } dl div:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 /* A phone on its side has little height to spare. */
 @media (max-height: 480px) and (orientation: landscape) {
